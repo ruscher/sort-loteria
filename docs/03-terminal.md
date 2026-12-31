@@ -45,6 +45,7 @@ O JSON traz a janela, a base com SHA-256 dos concursos analisados, a configuraç
 - As dezenas sugeridas ficam entre colchetes.
 - `NO_COLOR`, `TERM=dumb`, `--sem-cor` e saída redirecionada tiram as cores.
 - Os quadrantes aparecem em 2 × 2 a partir de 73 colunas e empilhados abaixo disso. O histórico do terminal não é apagado.
+- A média ao lado de cada jogo aparece a partir de 60 colunas.
 
 ## Saída real
 

@@ -199,6 +199,8 @@ for ruim in '1 2 3 4 5' '1 2 3 4 5 6 7' '0 2 3 4 5 6' '1 2 3 4 5 61' '1 1 3 4 5 
   rodar_com "$ruim" --analisar
   igual "jogo recusado: '$ruim'" '2|' "$CODIGO|$SAIDA"
 done
+rodar --analisar --json --data $REF
+contem 'o erro diz a opção que não serve' '--json' "$ERROS"
 rodar_com $'1 2 3 4 5 6\n1 2 3 4 5' --analisar
 contem 'o erro diz a linha' 'linha 2:' "$ERROS"
 
@@ -284,7 +286,7 @@ preparar() {
 }
 intacta() {
   igual "$1: falha e mantém a base" "1|$antes" "$CODIGO|$(cksum <"$PASTA/historico.tsv")"
-  igual "$1: não deixa temporários" '' "$(find "$PASTA" -name '.novo.*')"
+  igual "$1: não deixa temporários" '' "$(find "$PASTA" -name '.novo*')"
 }
 preparar
 resposta recente 3102 24/12/2020 '01 02 03 04 08 09'
@@ -350,6 +352,11 @@ PATH=$T/bin:$PATH timeout --preserve-status -s INT 0.7 bash "$APP" --atualizar >
 igual 'atualização interrompida: código 130' 130 $?
 CODIGO=1
 intacta 'atualização interrompida'
+rm "$T/api/lenta"
+mkdir -p "$PASTA/.novo" "$PASTA/.novo.Ab12Cd"
+: >"$PASTA/.novo/resposta.json"
+rodar --atualizar
+igual 'a atualização seguinte limpa o que sobrou de uma queda' '0|' "$CODIGO|$(find "$PASTA" -name '.novo*')"
 
 limpar
 guardar 'lixo'
@@ -444,10 +451,11 @@ if command -v script >/dev/null; then
   SAIDA=$(terminal '7\n1 2 3 4 5 6\n\n7 8 9 10 11 12\n\n|\n0\n' TERM=dumb "--data $REF")
   contem 'linha vazia no meio da lista colada não encerra' 'ANÁLISE DOS SEUS JOGOS: 2' "$SAIDA"
   limpar
-  SAIDA=$(terminal '7\n|1 2 3 4 5\n5\n5\n5\n|\n0\n' TERM=dumb "--data $REF")
-  contem 'lista colada com erro é recusada' 'linha 1:' "$SAIDA"
+  SAIDA=$(terminal '7\n|1 2 3 4 5 6\n1 2 3 4 5\n5\n5\n5\n|\n1\n\n0\n' TERM=dumb "--data $REF")
+  contem 'lista colada com erro é recusada' 'linha 2:' "$SAIDA"
   igual 'o resto da lista recusada não vira opção do menu' '0|nao' \
     "$(grep -c 'JOGOS NOVOS' <<<"$SAIDA")|$([[ -e $PASTA/jogos.tsv ]] && echo sim || echo nao)"
+  contem 'o mapa segue com a sugestão depois da lista recusada' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'o menu segue depois da lista recusada' 'codigo=0' "$SAIDA"
   contem 'fim de arquivo encerra o menu' 'codigo=0' "$(terminal '\0004' TERM=xterm "--data $REF")"
   # exec: com sh -c no meio, o Ctrl+C mataria também o shell que espera.

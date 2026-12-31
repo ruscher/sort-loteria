@@ -25,10 +25,10 @@ A suíte copia o script sozinho para uma pasta temporária e troca o `curl` por 
 
 | Ambiente | Bash | awk | Resultado |
 | --- | --- | --- | --- |
-| Manjaro | 5.3 | gawk | 211 verificações, 0 falhas; 213 com `--ao-vivo` |
-| Debian estável, contêiner | 5.2 | mawk | 211 verificações, 0 falhas |
-| Ubuntu 22.04, contêiner | 5.1 | mawk | 211 verificações, 0 falhas |
-| Alpine, contêiner `bash:4.4` | 4.4 | BusyBox | 211 verificações, 0 falhas |
+| Manjaro | 5.3 | gawk | 214 verificações, 0 falhas; 216 com `--ao-vivo` |
+| Debian estável, contêiner | 5.2 | mawk | 214 verificações, 0 falhas |
+| Ubuntu 22.04, contêiner | 5.1 | mawk | 214 verificações, 0 falhas |
+| Alpine, contêiner `bash:4.4` | 4.4 | BusyBox | 214 verificações, 0 falhas |
 
 `bash -n` e ShellCheck não apontam nada.
 

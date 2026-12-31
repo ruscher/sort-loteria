@@ -211,6 +211,8 @@ publicar_base() {
 # Subshell: a trava e os temporários acabam junto com a operação.
 atualizar_base() (
   corrigir=${1-}
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
   for programa in curl jq flock; do
     if ! command -v "$programa" >/dev/null; then
       erro "para consultar a CAIXA, instale o programa $programa. A base atual continua valendo."
@@ -223,10 +225,10 @@ atualizar_base() (
     erro 'outra atualização está em andamento. Tente de novo em instantes.'
     exit 1
   fi
-  TEMP=$(mktemp -d "$PASTA/.novo.XXXXXX") || exit 1
+  # Com a trava, só um processo usa a pasta; o que sobrou de uma queda sai aqui.
+  TEMP=$PASTA/.novo
   trap 'rm -rf -- "$TEMP"' EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM HUP
+  rm -rf -- "$TEMP" "$TEMP".* && mkdir -- "$TEMP" || exit 1
   carregar_base
   if [[ $corrigir ]]; then
     corrigir_concurso "$corrigir"
@@ -988,9 +990,9 @@ menu() {
         if ler_jogos; then
           printf '\n'
           analisar_informados || exit 1
-          # O mapa volta a mostrar a sugestão fixa, e não os jogos digitados.
-          analisar || exit 1
         fi
+        # A leitura troca JOGOS mesmo quando recusa a lista; o mapa mostra a sugestão fixa.
+        analisar || exit 1
         ;;
       8)
         printf 'Consultando a CAIXA...\n'
@@ -1082,7 +1084,7 @@ principal() {
     erro_de_uso '--jogos já considera os traços; tire --tinta.'
   fi
   if [[ $COMANDO == analisar ]] && ((TINTA || JSON)); then
-    erro_de_uso "$so_analise não se aplica a --analisar, que já considera os traços."
+    erro_de_uso '--analisar não aceita --json nem --tinta; os traços já aparecem na análise.'
   fi
   case $COMANDO in
     historico)
