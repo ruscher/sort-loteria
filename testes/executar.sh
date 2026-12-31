@@ -153,6 +153,8 @@ mkdir -p "${PASTA%/*}"
 rodar --jogos 2 --data $REF
 igual 'sem onde guardar, sorteia do mesmo jeito' '0 2' "$CODIGO $(wc -l <<<"$SAIDA" | tr -d ' ')"
 contem 'sem onde guardar, avisa' 'não foram guardados' "$ERROS"
+rodar --jogos 2 --detalhes --data $REF
+igual 'sem onde guardar, a tela não promete histórico' 0 "$(grep -c 'Ficam no histórico' <<<"$SAIDA")"
 limpar
 
 echo '# Análise dos jogos da pessoa'
@@ -182,7 +184,16 @@ printf '1 2 3 4 5 6' >"$T/jogos.txt"
 rodar --analisar "$T/jogos.txt" --data $REF
 contem 'lê de arquivo sem quebra no fim' '1)  01' "$SAIDA"
 rodar --analisar "$T/nao-existe"
-igual 'arquivo que não existe falha' '1|' "$CODIGO|$SAIDA"
+igual 'arquivo que não existe falha' "1||Erro: não foi possível ler o arquivo $T/nao-existe." "$CODIGO|$SAIDA|$ERROS"
+rodar --analisar "$T/api"
+igual 'pasta no lugar do arquivo falha' "1||Erro: não foi possível ler o arquivo $T/api." "$CODIGO|$SAIDA|$ERROS"
+printf '\xef\xbb\xbf01 02 03 04 05 06\r\n' >"$T/bom.txt"
+for idioma in C C.UTF-8; do
+  LC_ALL=$idioma rodar --analisar "$T/bom.txt" --data $REF
+  igual "arquivo do Windows com BOM, em $idioma" 0 "$CODIGO"
+done
+rodar_com $'1 2 \e[31m3 4 5 6' --analisar
+igual 'o erro não repassa sequências ao terminal' '2|0' "$CODIGO|$(grep -c $'\e' <<<"$ERROS")"
 igual 'a análise não grava nada' nao "$([[ -e $PASTA ]] && echo sim || echo nao)"
 for ruim in '1 2 3 4 5' '1 2 3 4 5 6 7' '0 2 3 4 5 6' '1 2 3 4 5 61' '1 1 3 4 5 6' '1 2 3 4 5 a' '08 09 010 1 2 3' ''; do
   rodar_com "$ruim" --analisar
@@ -413,10 +424,14 @@ igual 'versão igual à do pacote' "sort-loteria $(sed -n 's/^pkgver=//p' "$RAIZ
 
 # O script(1) dá um terminal de verdade ao menu.
 if command -v script >/dev/null; then
-  terminal() { # teclas, variáveis e opções
-    printf '%b' "$1" | script -qec "stty cols 80 -echo; env $2 bash '$APP' $3; echo codigo=\$?" /dev/null 2>&1 | tr -d '\r'
+  terminal() { # teclas (| espera um segundo), variáveis e opções
+    local trecho
+    while IFS= read -r -d '|' trecho; do
+      printf '%b' "$trecho"
+      sleep 1
+    done <<<"$1|" | script -qec "stty cols 80 -echo; env $2 bash '$APP' $3; echo codigo=\$?" /dev/null 2>&1 | tr -d '\r'
   }
-  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n7\n1 2 3 4 5 6\n\n\n1\n\n0\n' TERM=xterm-256color "--data $REF")
+  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n7\n1 2 3 4 5 6\n\n|\n1\n\n0\n' TERM=xterm-256color "--data $REF")
   contem 'menu recusa opção inválida' 'Opção inválida' "$SAIDA"
   contem 'menu mostra a sugestão' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'menu liga os traços' 'traços (ligado)' "$SAIDA"
@@ -426,6 +441,14 @@ if command -v script >/dev/null; then
   contem 'menu sai com 0' 'codigo=0' "$SAIDA"
   contem 'terminal recebe cores' $'\e[' "$SAIDA"
   igual 'não apaga o histórico do terminal' 0 "$(grep -cE $'\e\\[[0-9]*J|\ec' <<<"$SAIDA")"
+  SAIDA=$(terminal '7\n1 2 3 4 5 6\n\n7 8 9 10 11 12\n\n|\n0\n' TERM=dumb "--data $REF")
+  contem 'linha vazia no meio da lista colada não encerra' 'ANÁLISE DOS SEUS JOGOS: 2' "$SAIDA"
+  limpar
+  SAIDA=$(terminal '7\n|1 2 3 4 5\n5\n5\n5\n|\n0\n' TERM=dumb "--data $REF")
+  contem 'lista colada com erro é recusada' 'linha 1:' "$SAIDA"
+  igual 'o resto da lista recusada não vira opção do menu' '0|nao' \
+    "$(grep -c 'JOGOS NOVOS' <<<"$SAIDA")|$([[ -e $PASTA/jogos.tsv ]] && echo sim || echo nao)"
+  contem 'o menu segue depois da lista recusada' 'codigo=0' "$SAIDA"
   contem 'fim de arquivo encerra o menu' 'codigo=0' "$(terminal '\0004' TERM=xterm "--data $REF")"
   # exec: com sh -c no meio, o Ctrl+C mataria também o shell que espera.
   (

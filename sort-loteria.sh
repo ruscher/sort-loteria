@@ -473,41 +473,55 @@ sortear_jogos() {
   done
   TZ=$FUSO printf -v agora '%(%Y-%m-%d %H:%M)T' -1
   for jogo in "${JOGOS[@]}"; do linhas+=$agora$'\t'$jogo$'\n'; done
+  GUARDADOS=1
   if ! { mkdir -p -- "$PASTA" && printf '%s' "$linhas" >>"$SORTEADOS"; }; then
+    GUARDADOS=0
     aviso 'os jogos não foram guardados no histórico e podem se repetir.'
   fi
 }
 
 # --- Análise dos jogos da pessoa ---
 
-# Lê jogos de stdin para JOGOS, um por linha. No terminal, a linha vazia encerra.
+# Recusa a entrada e descarta o resto do que foi colado no terminal, para que as
+# linhas seguintes não virem opções do menu nem comandos do shell.
+recusar_jogos() {
+  erro "$1"
+  if [[ -t 0 ]]; then
+    while read -r -t 0.1; do :; done
+  fi
+  return 2
+}
+
+# Lê jogos de stdin para JOGOS, um por linha. No terminal, a linha vazia encerra,
+# a não ser que venha no meio de uma lista colada.
 ler_jogos() {
-  local linha parte d n=0 jogo
+  local linha='' parte d n=0 jogo
   local -a partes visto
   JOGOS=()
   while IFS= read -r linha || [[ $linha ]]; do
     n=$((n + 1))
-    linha=${linha//[,;$'\r'-]/ }
+    ((n > 1)) || linha=${linha#$'\xef\xbb\xbf'}
+    linha=${linha//[[:cntrl:],;-]/ }
     read -ra partes <<<"$linha"
     if ((${#partes[@]} == 0)); then
-      [[ ! -t 0 ]] || break
+      if [[ -t 0 ]] && ! read -r -t 0; then break; fi
       continue
     fi
     visto=()
     for parte in "${partes[@]}"; do
       if [[ $parte != ?([0-9])[0-9] ]] || ((10#$parte < 1 || 10#$parte > 60)); then
-        erro "linha $n: \"$parte\" não é uma dezena de 01 a 60."
-        return 2
+        recusar_jogos "linha $n: \"$parte\" não é uma dezena de 01 a 60."
+        return
       fi
       if [[ ${visto[10#$parte]-} ]]; then
-        erro "linha $n: a dezena $parte está repetida."
-        return 2
+        recusar_jogos "linha $n: a dezena $parte está repetida."
+        return
       fi
       visto[10#$parte]=1
     done
     if ((${#partes[@]} != 6)); then
-      erro "linha $n: um jogo simples tem seis dezenas; esta linha tem ${#partes[@]}."
-      return 2
+      recusar_jogos "linha $n: um jogo simples tem seis dezenas; esta linha tem ${#partes[@]}."
+      return
     fi
     jogo=''
     for d in "${!visto[@]}"; do printf -v jogo '%s%02d' "${jogo:+$jogo }" "$d"; done
@@ -818,7 +832,7 @@ tela_jogos() {
   printf '\n'
   legenda_calor
   paragrafo '' '' 'Sorteados na hora pelo ranking: pesa mais a dezena que saiu mais vezes, com mais calor e em posição melhor no quadrante. Os traços desempatam a posição. O quadrante que mais saiu tem mais chance de entrar com duas.'
-  ((SEMENTE_PEDIDA)) || paragrafo '' '' 'Ficam no histórico para não se repetirem.'
+  ((GUARDADOS == 0)) || paragrafo '' '' 'Ficam no histórico para não se repetirem.'
   paragrafo '' '' "Chance de as seis saírem em um deles: $QUANTOS em 50.063.860, igual à de qualquer outra escolha."
 }
 
@@ -1012,7 +1026,7 @@ principal() {
   # Sem o banco de fusos, o Bash usaria UTC em silêncio.
   [[ -e /usr/share/zoneinfo/$FUSO ]] || FUSO='<-03>3'
   TZ=$FUSO printf -v HOJE '%(%Y-%m-%d)T' -1
-  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1 SEMENTE=0 SEMENTE_PEDIDA=0 DETALHES=0
+  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1 SEMENTE=0 GUARDADOS=0 DETALHES=0
   while (($#)); do
     case $1 in
       --mapa | --ranking | --jogo | --historico | --atualizar | --ajuda | --versao) escolher_comando "${1#--}" ;;
@@ -1043,7 +1057,7 @@ principal() {
         ;;
       --semente)
         [[ ${2-} == [1-9]*([0-9]) && ${#2} -le 10 && $2 -lt 2147483647 ]] || erro_de_uso '--semente pede um número de 1 a 2147483646.'
-        SEMENTE=$2 SEMENTE_PEDIDA=1
+        SEMENTE=$2
         shift
         ;;
       --detalhes) DETALHES=1 ;;
@@ -1099,6 +1113,10 @@ principal() {
   fi
   if [[ $COMANDO == analisar ]]; then
     if [[ $alvo ]]; then
+      if [[ ! -r $alvo || -d $alvo ]]; then
+        erro "não foi possível ler o arquivo $alvo."
+        return 1
+      fi
       ler_jogos <"$alvo" || return
     else
       [[ ! -t 0 ]] || printf 'Digite ou cole os jogos, seis dezenas por linha. Uma linha vazia termina.\n' >&2
