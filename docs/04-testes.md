@@ -1,0 +1,48 @@
+# Testes
+
+## Como rodar
+
+```sh
+shellcheck sort-loteria.sh testes/executar.sh
+bash testes/executar.sh
+bash testes/executar.sh --ao-vivo
+```
+
+A suíte copia o script sozinho para uma pasta temporária e troca o `curl` por um simulado; não toca na base da pessoa. `--ao-vivo` acrescenta duas consultas reais à CAIXA.
+
+## O que é coberto
+
+- Caso de referência: janela, somas, mínimo, máximo, sugestão, contagens e desempate do Q4.
+- Datas: anos bissextos, limites da janela, datas inexistentes e o concurso 2955.
+- Empates: sexta vaga decidida pelos traços e todas as frequências iguais.
+- Base inválida: vazia, 00, 61, repetidas, lacuna, fora de ordem, data inexistente e HTML.
+- Atualização: falta de rede, queda no meio, JSON incompleto, outra loteria, data futura, interrupção, duas ao mesmo tempo, base corrompida, correção e falta do `curl`.
+- Terminal: 40, 60, 80 e 120 colunas, sem ANSI, menu real, fim de arquivo e Ctrl+C.
+
+## Resultado em 31/12/2026
+
+| Ambiente | Bash | awk | Resultado |
+| --- | --- | --- | --- |
+| Manjaro | 5.3 | gawk | 133 verificações, 0 falhas; 135 com `--ao-vivo` |
+| Debian estável, contêiner | 5.2 | mawk | 133 verificações, 0 falhas |
+| Ubuntu 22.04, contêiner | 5.1 | mawk | 133 verificações, 0 falhas |
+| Alpine, contêiner `bash:4.4` | 4.4 | BusyBox | 133 verificações, 0 falhas |
+
+`bash -n` e ShellCheck não apontam nada.
+
+## Desempenho sem rede
+
+Mediana de 20 execuções no Manjaro.
+
+| Comando | Tempo | Memória máxima de um processo |
+| --- | --- | --- |
+| `--jogo` | 11 ms | 12,2 MiB |
+| `--mapa` | 14 ms | 12,2 MiB |
+| `--ranking` | 13 ms | 12,2 MiB |
+
+A análise não abre conexão de rede, conferido com `strace`.
+
+## Correções feitas a partir dos testes
+
+- A comparação passava da largura em 40 colunas; ganhou uma versão empilhada.
+- No Konsole, o negrito deixava cinza o texto preto das dezenas sugeridas; as cores do mapa passaram a usar a paleta fixa.

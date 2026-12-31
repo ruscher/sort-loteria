@@ -1,0 +1,34 @@
+# Maintainer: Rafael Ruscher <rruscher@gmail.com>
+
+pkgname=sort-loteria
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Sugere dezenas da Mega-Sena no terminal pelo histórico de cinco anos"
+arch=('any')
+url="https://github.com/ruscher/sort-loteria"
+license=('GPL-3.0-or-later')
+depends=(
+  'awk'
+  'bash>=4.4'
+  'coreutils'
+  'curl'       # --atualizar: consulta à CAIXA
+  'grep'
+  'jq'         # --atualizar: leitura da resposta
+  'tzdata'     # data de hoje em America/Sao_Paulo
+  'util-linux' # --atualizar: flock; testes: script
+)
+makedepends=('git')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+check() {
+  bash "$pkgname/testes/executar.sh"
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 sort-loteria.sh "$pkgdir/usr/bin/sort-loteria"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/*.md
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/imagens" docs/imagens/*.png
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

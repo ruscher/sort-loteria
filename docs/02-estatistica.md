@@ -1,0 +1,59 @@
+# Estatística
+
+## Quadrantes
+
+| Matriz | Linha superior | Linha central | Linha inferior |
+| --- | --- | --- | --- |
+| Q1, superior esquerda | 01 a 05 | 11 a 15 | 21 a 25 |
+| Q2, superior direita | 06 a 10 | 16 a 20 | 26 a 30 |
+| Q3, inferior esquerda | 31 a 35 | 41 a 45 | 51 a 55 |
+| Q4, inferior direita | 36 a 40 | 46 a 50 | 56 a 60 |
+
+Para a dezena d, `q = 1 + 2*(d > 30) + (((d-1) % 10) >= 5)`.
+
+## Calor
+
+f(d) é o número de concursos da janela em que d saiu. A porcentagem é 100 × f(d)/N. O nível é `min(4, floor(5*(f-m)/(M-m)))`, com m e M o mínimo e o máximo das 60 dezenas, para que a mesma cor valha o mesmo em todo o volante. Se todas empatam, todas ficam no nível do meio.
+
+## Escolha
+
+1. Cada quadrante é ordenado por f(d), da maior para a menor.
+2. Entram as quatro líderes.
+3. Entram as duas vice-líderes com maior f(d).
+4. Empate: com `--tinta`, menos traços; depois, a menor dezena.
+
+A distribuição fica sempre 2+2+1+1. É uma escolha de desenho para espalhar as dezenas, sem efeito na chance de acerto.
+
+`--jogos N` repete os passos sem as dezenas dos jogos anteriores. O limite é sete porque cada jogo usa até duas dezenas de um quadrante, que tem 15.
+
+## Referência em 31/12/2026
+
+| Medida | Valor |
+| --- | --- |
+| Concursos | 659, do 2441 ao 3099 |
+| Q1, Q2, Q3 e Q4 | 965, 979, 995 e 1015 (soma 3.954 = 6 × 659) |
+| Mínimo e máximo | 46 e 88 |
+
+| Dezena | Quadrante | Vezes | Porcentagem | Motivo |
+| --- | --- | --- | --- | --- |
+| 10 | Q2 | 88 | 13,35% | líder |
+| 14 | Q1 | 78 | 11,84% | líder |
+| 17 | Q2 | 78 | 11,84% | vaga extra |
+| 32 | Q3 | 76 | 11,53% | líder |
+| 38 | Q4 | 79 | 11,99% | líder sem traços; vaga extra com traços |
+| 46 | Q4 | 79 | 11,99% | vaga extra sem traços; líder com traços |
+
+As seis dezenas são iguais com e sem traços.
+
+## Hipótese da tinta
+
+O desempate usa um mostrador de sete segmentos. De 0 a 9, os traços são 6, 2, 5, 5, 4, 5, 6, 3, 7 e 6, somados por algarismo sem o zero à esquerda: 1 vale 2, 11 vale 4, 38 vale 12 e 46 vale 10.
+
+É uma experiência visual. Não mede a tinta impressa nem o peso das bolas, que são [padronizadas e aferidas](https://caixanoticias.caixa.gov.br/Paginas/Not%C3%ADcias/2025/12-DEZEMBRO/Mega-da-Virada-2025-conhe%C3%A7a-5-verdades-para-n%C3%A3o-cair-em-fake-news.aspx), com 66 g e 50 mm.
+
+## Limites
+
+- Cada dezena tem 6/60 = 10% de chance em qualquer concurso.
+- Um jogo simples acerta as seis em 1 de C(60,6) = 50.063.860 combinações. N jogos diferentes têm N chances nesse total.
+- O esperado por dezena é N/10: 65,9 em 659 concursos. Ficar acima ou abaixo é normal no acaso.
+- A frequência observada descreve o passado; não é a chance futura.
