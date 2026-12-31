@@ -28,14 +28,27 @@ A distribuição fica sempre 2+2+1+1. É uma escolha de desenho para espalhar as
 
 `--jogos N` sorteia em vez de calcular a sugestão fixa:
 
-1. Uma dezena de cada quadrante e mais duas de dois quadrantes sorteados. A distribuição 2+2+1+1 se mantém.
-2. Dentro do quadrante, o peso de cada dezena é f(d) + 1. O 1 deixa aberta a vez da dezena que nunca saiu na janela.
+1. Uma dezena de cada quadrante e mais duas de dois quadrantes sorteados. A distribuição 2+2+1+1 se mantém. O peso do quadrante é a soma das suas ocorrências mais 1.
+2. Dentro do quadrante, o peso de cada dezena é `(f(d) + 1) × calor × (16 - posição)`. O calor vai de 1 a 5 e a posição, de 1 a 15, é a do ranking com desempate por traços. O + 1 deixa aberta a vez da dezena que nunca saiu na janela.
 3. As dezenas de um jogo saem dos seguintes do mesmo pedido. O limite é sete porque cada jogo usa até duas dezenas de um quadrante, que tem 15.
 4. Se um dos jogos já está no histórico, o pedido inteiro é sorteado de novo.
 
-A semente vem de `/dev/urandom` e alimenta um gerador MINSTD escrito no próprio cálculo, porque o `rand()` muda de um `awk` para outro. O JSON informa a semente: `--jogos N --semente S`, com a mesma base e data, repete o resultado e não mexe no histórico.
+A semente vem de `/dev/urandom` e alimenta um gerador MINSTD escrito no próprio cálculo, porque o `rand()` muda de um `awk` para outro. O JSON informa a semente: `--jogos N --semente S`, com a mesma versão, base e data, repete o resultado e não mexe no histórico.
 
-O peso não aumenta a chance de ganhar; só dá ao sorteio a cara do mapa.
+Na base de 31/12/2026, as dezenas do primeiro jogo de cada pedido saíram em média 71,4 vezes, medido em 1.200 pedidos de cinco jogos. No quinto jogo a média é 68,0, porque as mais fortes já foram usadas. Um sorteio sem pesos daria 65,9.
+
+A porcentagem não entra separada: ela é f(d) dividido pelo total de concursos, então repetiria o mesmo dado. O peso não aumenta a chance de ganhar; só faz o sorteio seguir o ranking.
+
+## Análise de jogos
+
+`--analisar` descreve jogos simples escolhidos pela pessoa:
+
+- **Média**: soma de f(d) das seis dezenas dividida por 6, comparada ao esperado, N/10.
+- **Mais quente que X% das combinações**: parcela das C(60,6) combinações com soma de f(d) menor que a do jogo. A conta é exata: soma a soma, o programa conta quantas combinações existem. O valor é truncado em uma casa.
+- **No passado**: concursos da janela em que o jogo teria feito exatamente 6, 5 ou 4 acertos. O melhor resultado mais recente aparece com concurso e data.
+- **Chance**: sena 1 em 50.063.860; quina, C(6,5) × 54 em C(60,6), 1 em 154.518; quadra, C(6,4) × C(54,2) em C(60,6), 1 em 2.332.
+
+Ser mais quente ou já ter acertado no passado não muda a chance no próximo concurso.
 
 ## Referência em 31/12/2026
 

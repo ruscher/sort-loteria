@@ -127,13 +127,24 @@ chmod +x "$T/bin/od"
 rodar --jogos 1 --data $REF
 rm "$T/bin/od"
 igual 'jogo que já está no histórico não se repete' "$esperado" "$SAIDA"
-# Com 150 sementes fixas, as dezenas mais frequentes vêm mais que as menos frequentes.
-igual 'as mais frequentes têm mais peso' sim "$(for ((n = 1; n <= 150; n++)); do
+# Sorteio às cegas daria média de 65,9 vezes por dezena; só pelas ocorrências, 66,8.
+igual 'o sorteio segue o ranking' sim "$(for ((n = 1; n <= 150; n++)); do
   bash "$APP" --jogos 1 --semente $((n * 9973)) --data $REF
-done | tr ' ' '\n' | awk '{ n[$1 + 0]++ } END {
-  split("10 17 14 11 32 43 38 46", a, " "); split("26 29 12 21 31 55 50 40", b, " ")
-  for (i = 1; i <= 8; i++) { x += n[a[i]]; y += n[b[i]] }
-  print (x > y ? "sim" : x " contra " y) }')"
+done | awk -F '\t' 'NR == FNR { if ($2 > "2021-12-31") for (i = 3; i <= 8; i++) f[$i]++; next }
+  { split($0, d, " "); for (i in d) s += f[d[i] + 0]; n += 6 }
+  END { print (s / n > 69.5 ? "sim" : s / n) }' <(grep -E $'^[0-9]+\t2' "$APP") -)"
+if command -v jq >/dev/null; then
+  rodar --ranking --tinta --data $REF
+  posicoes=$(tr '|' '\n' <<<"$SAIDA" | sed -nE 's/^ *([0-9]+)\. .([0-9]{2}). ?.*/\2 \1/p' | sort)
+  rodar --jogos 7 --semente 2026 --json --data $REF
+  sorteadas=$(jq -r '.jogos[].escolhas[] | "\(.dezena + 100 | tostring | .[1:]) \(.posicao)"' <<<"$SAIDA" | sort)
+  igual 'a posição usada no sorteio é a do ranking com traços' '42|' \
+    "$(wc -l <<<"$sorteadas" | tr -d ' ')|$(comm -13 <(printf '%s\n' "$posicoes") <(printf '%s\n' "$sorteadas"))"
+fi
+rodar --jogos 2 --semente 2026 --detalhes --data $REF
+igual 'os detalhes explicam as doze dezenas' 12 "$(grep -cE '^  [0-9]{2}  Q[1-4] .*ª do quadrante' <<<"$SAIDA")"
+igual 'os detalhes trazem os mesmos jogos' "$(head -2 <<<"$semeados")" \
+  "$(sed -n 's/  média.*//; s/^  [1-7])  //p' <<<"$SAIDA" | sed 's/[·░▒▓█]//g')"
 limpar
 rodar --historico
 igual 'histórico vazio' '0|Nenhum jogo sorteado ainda.' "$CODIGO|$SAIDA"
@@ -142,7 +153,56 @@ mkdir -p "${PASTA%/*}"
 rodar --jogos 2 --data $REF
 igual 'sem onde guardar, sorteia do mesmo jeito' '0 2' "$CODIGO $(wc -l <<<"$SAIDA" | tr -d ' ')"
 contem 'sem onde guardar, avisa' 'não foram guardados' "$ERROS"
+rodar --jogos 2 --detalhes --data $REF
+igual 'sem onde guardar, a tela não promete histórico' 0 "$(grep -c 'Ficam no histórico' <<<"$SAIDA")"
 limpar
+
+echo '# Análise dos jogos da pessoa'
+# Somas, posição entre as combinações e acertos calculados à parte, em Python.
+rodar_com() { # texto da entrada, opções
+  local entrada=$1
+  shift
+  SAIDA=$(PATH=$T/bin:$PATH bash "$APP" "$@" 2>"$T/erros" <<<"$entrada")
+  CODIGO=$?
+  ERROS=$(<"$T/erros")
+}
+limpar
+seus=$'46 38 32 17 14 10\n\n1,19,22,39,45,59\r\n09-13-16-33-34-60'
+COLUMNS=200 rodar_com "$seus" --analisar --data $REF
+igual 'três jogos aceitos com vírgula, hífen e linha vazia' '0|10 14 17 32 38 46|01 19 22 39 45 59|09 13 16 33 34 60' \
+  "$CODIGO|$(sed -n 's/  média.*//; s/^  [1-7])  //p' <<<"$SAIDA" | sed 's/[·░▒▓█]//g' | paste -sd '|')"
+igual 'posição entre todas as combinações' '99,9 52,2 81,3' "$(sed -nE 's/.*quente que ([0-9,]+)%.*/\1/p' <<<"$SAIDA" | paste -sd ' ')"
+contem 'quadra no passado' 'sena 0, quina 0, quadra 1 em 659 concursos; melhor resultado: 4 de 6, no concurso 2593, de 17/05/2023' "$SAIDA"
+contem 'melhor resultado mais recente' 'melhor resultado: 3 de 6, no concurso 3098, de 13/12/2026' "$SAIDA"
+contem 'compara os jogos' 'Mais quente: jogo 1. Mais frio: jogo 2.' "$SAIDA"
+rodar_com '28 30 33 43 51 57' --analisar --data $REF
+contem 'jogo que já foi sorteado' 'sena 1, quina 0' "$SAIDA"
+rodar_com $'1 2 3 4 5 6\n6 5 4 3 2 1' --analisar --data $REF
+contem 'jogos iguais contam uma vez' '1 em 50.063.860.' "$SAIDA"
+contem 'jogos iguais são avisados' 'o total é 1.' "$SAIDA"
+printf '1 2 3 4 5 6' >"$T/jogos.txt"
+rodar --analisar "$T/jogos.txt" --data $REF
+contem 'lê de arquivo sem quebra no fim' '1)  01' "$SAIDA"
+rodar --analisar "$T/nao-existe"
+igual 'arquivo que não existe falha' "1||Erro: não foi possível ler o arquivo $T/nao-existe." "$CODIGO|$SAIDA|$ERROS"
+rodar --analisar "$T/api"
+igual 'pasta no lugar do arquivo falha' "1||Erro: não foi possível ler o arquivo $T/api." "$CODIGO|$SAIDA|$ERROS"
+printf '\xef\xbb\xbf01 02 03 04 05 06\r\n' >"$T/bom.txt"
+for idioma in C C.UTF-8; do
+  LC_ALL=$idioma rodar --analisar "$T/bom.txt" --data $REF
+  igual "arquivo do Windows com BOM, em $idioma" 0 "$CODIGO"
+done
+rodar_com $'1 2 \e[31m3 4 5 6' --analisar
+igual 'o erro não repassa sequências ao terminal' '2|0' "$CODIGO|$(grep -c $'\e' <<<"$ERROS")"
+igual 'a análise não grava nada' nao "$([[ -e $PASTA ]] && echo sim || echo nao)"
+for ruim in '1 2 3 4 5' '1 2 3 4 5 6 7' '0 2 3 4 5 6' '1 2 3 4 5 61' '1 1 3 4 5 6' '1 2 3 4 5 a' '08 09 010 1 2 3' ''; do
+  rodar_com "$ruim" --analisar
+  igual "jogo recusado: '$ruim'" '2|' "$CODIGO|$SAIDA"
+done
+rodar --analisar --json --data $REF
+contem 'o erro diz a opção que não serve' '--json' "$ERROS"
+rodar_com $'1 2 3 4 5 6\n1 2 3 4 5' --analisar
+contem 'o erro diz a linha' 'linha 2:' "$ERROS"
 
 echo '# Volante'
 rodar --ranking --data $REF
@@ -226,7 +286,7 @@ preparar() {
 }
 intacta() {
   igual "$1: falha e mantém a base" "1|$antes" "$CODIGO|$(cksum <"$PASTA/historico.tsv")"
-  igual "$1: não deixa temporários" '' "$(find "$PASTA" -name '.novo.*')"
+  igual "$1: não deixa temporários" '' "$(find "$PASTA" -name '.novo*')"
 }
 preparar
 resposta recente 3102 24/12/2020 '01 02 03 04 08 09'
@@ -292,6 +352,11 @@ PATH=$T/bin:$PATH timeout --preserve-status -s INT 0.7 bash "$APP" --atualizar >
 igual 'atualização interrompida: código 130' 130 $?
 CODIGO=1
 intacta 'atualização interrompida'
+rm "$T/api/lenta"
+mkdir -p "$PASTA/.novo" "$PASTA/.novo.Ab12Cd"
+: >"$PASTA/.novo/resposta.json"
+rodar --atualizar
+igual 'a atualização seguinte limpa o que sobrou de uma queda' '0|' "$CODIGO|$(find "$PASTA" -name '.novo*')"
 
 limpar
 guardar 'lixo'
@@ -320,8 +385,9 @@ igual 'sem terminal mostra o mapa e não espera' '0|' "$CODIGO|$ERROS"
 igual 'saída redirecionada sem ANSI' 0 "$(grep -c $'\e' <<<"$SAIDA")"
 for largura in 40 60 80 120; do
   export COLUMNS=$largura
-  for tela in --mapa --ranking; do
-    rodar $tela --tinta --data $REF
+  for tela in '--mapa --tinta' '--ranking --tinta' '--jogos 7 --semente 9 --detalhes' "--analisar $T/jogos.txt"; do
+    # shellcheck disable=SC2086
+    rodar $tela --data $REF
     maior=$(while IFS= read -r linha; do
       linha=${linha%%+( )}
       echo "${#linha}"
@@ -341,6 +407,9 @@ done
 linhas=$'8000\t2020-01-01\t1\t2\t3\t4\t5\t6'
 for ((n = 1; n <= 170; n++)); do linhas+=$'\n'$((8000 + n))$'\t2026-01-01\t31\t32\t33\t34\t35\t41'; done
 guardar "$linhas"
+igual 'o quadrante que mais saiu leva duas dezenas' 20 "$(for ((n = 1; n <= 20; n++)); do
+  bash "$APP" --jogos 1 --semente $((n * 9973)) --data $REF
+done | awk '{ c = 0; for (i = 1; i <= 6; i++) c += $i > 30 && ($i - 1) % 10 < 5; n += c == 2 } END { print n }')"
 COLUMNS=80 rodar --ranking --data $REF
 colunas=$(while IFS= read -r linha; do
   [[ $linha != @(Q|[\ 0-9])*' | '* ]] || {
@@ -350,7 +419,7 @@ colunas=$(while IFS= read -r linha; do
 done <<<"$SAIDA" | sort -u | wc -l | tr -d ' ')
 igual 'soma de quatro dígitos não desalinha o ranking' 1 "$colunas"
 limpar
-for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0'; do
+for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0' '--jogo --detalhes' '--analisar --json' '--analisar --tinta' '--jogos 2 --detalhes --json'; do
   # shellcheck disable=SC2086
   rodar $opcoes
   igual "uso recusado: $opcoes" '2|' "$CODIGO|$SAIDA"
@@ -362,17 +431,32 @@ igual 'versão igual à do pacote' "sort-loteria $(sed -n 's/^pkgver=//p' "$RAIZ
 
 # O script(1) dá um terminal de verdade ao menu.
 if command -v script >/dev/null; then
-  terminal() { # teclas, variáveis e opções
-    printf '%b' "$1" | script -qec "stty cols 80 -echo; env $2 bash '$APP' $3; echo codigo=\$?" /dev/null 2>&1 | tr -d '\r'
+  terminal() { # teclas (| espera um segundo), variáveis e opções
+    local trecho
+    while IFS= read -r -d '|' trecho; do
+      printf '%b' "$trecho"
+      sleep 1
+    done <<<"$1|" | script -qec "stty cols 80 -echo; env $2 bash '$APP' $3; echo codigo=\$?" /dev/null 2>&1 | tr -d '\r'
   }
-  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n0\n' TERM=xterm-256color "--data $REF")
+  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n7\n1 2 3 4 5 6\n\n|\n1\n\n0\n' TERM=xterm-256color "--data $REF")
   contem 'menu recusa opção inválida' 'Opção inválida' "$SAIDA"
   contem 'menu mostra a sugestão' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'menu liga os traços' 'traços (ligado)' "$SAIDA"
-  igual 'menu sorteia cinco jogos' 5 "$(grep -cE '^  [1-5]\)  ([0-9]{2} ?){6}$' <<<"$SAIDA")"
+  igual 'menu sorteia cinco jogos' 5 "$(sed -n '/JOGOS NOVOS/,/Calor/p' <<<"$SAIDA" | grep -cE '^  [1-5]\) .*média de')"
+  contem 'menu analisa o jogo digitado' 'ANÁLISE DOS SEUS JOGOS: 1' "$SAIDA"
+  igual 'o mapa segue com a sugestão depois da análise' 2 "$(grep -c 'SUGESTÃO: 10 14 17 32 38 46' <<<"$SAIDA")"
   contem 'menu sai com 0' 'codigo=0' "$SAIDA"
   contem 'terminal recebe cores' $'\e[' "$SAIDA"
   igual 'não apaga o histórico do terminal' 0 "$(grep -cE $'\e\\[[0-9]*J|\ec' <<<"$SAIDA")"
+  SAIDA=$(terminal '7\n1 2 3 4 5 6\n\n7 8 9 10 11 12\n\n|\n0\n' TERM=dumb "--data $REF")
+  contem 'linha vazia no meio da lista colada não encerra' 'ANÁLISE DOS SEUS JOGOS: 2' "$SAIDA"
+  limpar
+  SAIDA=$(terminal '7\n|1 2 3 4 5 6\n1 2 3 4 5\n5\n5\n5\n|\n1\n\n0\n' TERM=dumb "--data $REF")
+  contem 'lista colada com erro é recusada' 'linha 2:' "$SAIDA"
+  igual 'o resto da lista recusada não vira opção do menu' '0|nao' \
+    "$(grep -c 'JOGOS NOVOS' <<<"$SAIDA")|$([[ -e $PASTA/jogos.tsv ]] && echo sim || echo nao)"
+  contem 'o mapa segue com a sugestão depois da lista recusada' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
+  contem 'o menu segue depois da lista recusada' 'codigo=0' "$SAIDA"
   contem 'fim de arquivo encerra o menu' 'codigo=0' "$(terminal '\0004' TERM=xterm "--data $REF")"
   # exec: com sh -c no meio, o Ctrl+C mataria também o shell que espera.
   (
