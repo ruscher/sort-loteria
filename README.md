@@ -7,6 +7,7 @@ Sugere seis dezenas da Mega-Sena no terminal e mostra por que cada uma foi escol
 - 🔥 **Mapa de calor** das 60 dezenas nos quatro quadrantes do volante, com os concursos dos últimos cinco anos.
 - 🎯 **Sugestão explicada**: quantas vezes cada dezena saiu e por que ela entrou no jogo.
 - 🎟️ **Jogos novos a cada sorteio**, baseados no ranking completo e guardados em um histórico para nunca repetir.
+- 🔍 **Análise dos seus jogos**: dezena por dezena, o quanto cada jogo é quente e o que ele teria acertado nos últimos cinco anos.
 - 📴 **Funciona sem internet**: o histórico conferido na CAIXA vem dentro do programa.
 - ♿ **Legível sem cores**: cada nível de calor também tem um símbolo.
 
@@ -61,11 +62,29 @@ Para usar direto ou em scripts:
 | `bash sort-loteria.sh --jogo --data 2026-12-31` | 🎯 só as seis dezenas, para a data pedida |
 | `bash sort-loteria.sh --jogos 5` | 🎟️ sorteia cinco jogos novos, um por linha |
 | `bash sort-loteria.sh --jogos 5 --detalhes` | 🔎 cinco jogos novos, com o motivo de cada dezena |
+| `bash sort-loteria.sh --analisar jogos.txt` | 🔍 analisa os seus jogos, um por linha no arquivo |
 | `bash sort-loteria.sh --historico` | 🗂️ os jogos já sorteados, com data e hora |
 | `bash sort-loteria.sh --jogo --json` | 🧩 resultado e dados do cálculo em JSON |
 | `bash sort-loteria.sh --atualizar` | 🔄 busca na CAIXA só os concursos que faltam |
 | `bash sort-loteria.sh --corrigir 2955` | 🩹 confere um concurso na CAIXA e corrige a base |
 | `bash sort-loteria.sh --ajuda` | ❓ todos os comandos e opções |
+
+### Analisar os seus jogos
+
+Rode o comando, cole os jogos com seis dezenas por linha e termine com uma linha vazia:
+
+```sh
+bash sort-loteria.sh --analisar
+```
+
+![Análise de dois jogos, com o motivo de cada dezena, a média e os acertos no passado](docs/imagens/analise.png)
+
+Para cada jogo, a tela mostra:
+
+- 🔢 cada dezena com ocorrências, porcentagem, posição, calor e traços;
+- 🌡️ a média do jogo e de quantas combinações possíveis ele é mais quente;
+- 🏆 quantas vezes ele teria feito sena, quina ou quadra na janela, e o melhor resultado;
+- 🎲 a chance de sena, quina e quadra no próximo concurso, igual para qualquer jogo.
 
 ## 🧮 Como as dezenas são escolhidas
 

@@ -39,6 +39,17 @@ Na base de 31/12/2026, as dezenas do primeiro jogo de cada pedido saíram em mé
 
 A porcentagem não entra separada: ela é f(d) dividido pelo total de concursos, então repetiria o mesmo dado. O peso não aumenta a chance de ganhar; só faz o sorteio seguir o ranking.
 
+## Análise de jogos
+
+`--analisar` descreve jogos simples escolhidos pela pessoa:
+
+- **Média**: soma de f(d) das seis dezenas dividida por 6, comparada ao esperado, N/10.
+- **Mais quente que X% das combinações**: parcela das C(60,6) combinações com soma de f(d) menor que a do jogo. A conta é exata: soma a soma, o programa conta quantas combinações existem. O valor é truncado em uma casa.
+- **No passado**: concursos da janela em que o jogo teria feito exatamente 6, 5 ou 4 acertos. O melhor resultado mais recente aparece com concurso e data.
+- **Chance**: sena 1 em 50.063.860; quina, C(6,5) × 54 em C(60,6), 1 em 154.518; quadra, C(6,4) × C(54,2) em C(60,6), 1 em 2.332.
+
+Ser mais quente ou já ter acertado no passado não muda a chance no próximo concurso.
+
 ## Referência em 31/12/2026
 
 | Medida | Valor |

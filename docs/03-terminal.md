@@ -12,7 +12,8 @@ Abre quando a entrada e a saída são um terminal e nenhum comando foi dado.
 | 4 | liga ou desliga o desempate por traços e compara os dois modos |
 | 5 | sorteia cinco jogos novos |
 | 6 | jogos já sorteados |
-| 7 | atualização pela CAIXA |
+| 7 | análise dos jogos digitados ou colados |
+| 8 | atualização pela CAIXA |
 | 0 | sair |
 
 Enter volta ao menu. Uma opção inválida mostra o aviso e o menu de novo. Fim de arquivo (Ctrl+D) sai com código 0; Ctrl+C, com 130.
@@ -28,12 +29,13 @@ Enter volta ao menu. Uma opção inválida mostra o aviso e o menu de novo. Fim 
 | `--jogos N` | N jogos sorteados no formato de `--jogo`, um por linha, com N de 1 a 7; guarda no histórico |
 | `--jogos N --detalhes` | os jogos com símbolos de calor, média e o motivo de cada dezena |
 | `--jogos N --semente S` | repete o sorteio S, sem ler nem gravar o histórico |
+| `--analisar [ARQUIVO]` | análise de cada jogo do arquivo ou da entrada padrão; não grava nada |
 | `--historico` | data, hora e dezenas de cada jogo sorteado, do mais antigo ao mais novo |
 | `--atualizar` | uma linha com o resultado; o progresso vai para stderr |
 | `--corrigir N` | se o concurso confere ou o que mudou |
 | `--ajuda`, `--versao` | ajuda; nome e versão |
 
-`--data`, `--tinta` e `--json` só combinam com os comandos de análise; `--tinta` não vale para `--jogos`, que já considera os traços. `--data` aceita datas a partir de 1996. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
+`--data`, `--tinta` e `--json` só combinam com os comandos de análise; `--tinta` não vale para `--jogos`, que já considera os traços. `--analisar` aceita só `--data` e `--sem-cor`; as seis dezenas podem vir separadas por espaço, vírgula, ponto e vírgula ou hífen. `--data` aceita datas a partir de 1996. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
 
 O JSON traz a janela, a base com SHA-256 dos concursos analisados, a configuração, as 60 frequências e cada jogo com `dezenas` (números) e `texto` (formatado).
 
@@ -114,3 +116,30 @@ quadrante que mais saiu tem mais chance de entrar com duas.
 Chance de as seis saírem em um deles: 1 em 50.063.860, igual à de qualquer outra
 escolha.
 ```
+
+```text
+$ echo 10 14 17 32 38 46 | bash sort-loteria.sh --analisar
+ANÁLISE DOS SEUS JOGOS: 1
+  1)  10█ 14▓ 17▓ 32▓ 38▓ 46▓  média de 79,7 vezes
+  10  Q2  88 vezes  13,35%  1ª do quadrante, calor 5 de 5, 8 traços
+  14  Q1  78 vezes  11,84%  1ª do quadrante, calor 4 de 5, 6 traços
+  17  Q2  78 vezes  11,84%  2ª do quadrante, calor 4 de 5, 5 traços
+  32  Q3  76 vezes  11,53%  1ª do quadrante, calor 4 de 5, 10 traços
+  38  Q4  79 vezes  11,99%  2ª do quadrante, calor 4 de 5, 12 traços
+  46  Q4  79 vezes  11,99%  1ª do quadrante, calor 4 de 5, 10 traços
+  Quadrantes: Q1 1, Q2 2, Q3 1, Q4 2
+  Calor:      quentes 6, mornas 0, frias 0
+  Média:      13,8 acima do esperado (65,9); mais quente que 99,9% das
+              combinações possíveis
+  No passado: sena 0, quina 0, quadra 1 em 659 concursos; melhor resultado: 4 de
+              6, no concurso 2593, de 17/05/2023
+  Chance:     sena 1 em 50.063.860, quina 1 em 154.518, quadra 1 em 2.332
+
+Calor:  ·   ░   ▒   ▓   █
+       do mais frio (mínimo 46) ao mais quente (máximo 88), na mesma escala para
+       as 60 dezenas.
+Quente é calor 4 ou 5, morna é 3 e fria é 1 ou 2. A análise descreve o passado;
+não prevê o próximo sorteio.
+```
+
+O último exemplo mostra a saída a partir do título da análise.

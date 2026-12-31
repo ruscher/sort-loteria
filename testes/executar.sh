@@ -155,6 +155,42 @@ igual 'sem onde guardar, sorteia do mesmo jeito' '0 2' "$CODIGO $(wc -l <<<"$SAI
 contem 'sem onde guardar, avisa' 'não foram guardados' "$ERROS"
 limpar
 
+echo '# Análise dos jogos da pessoa'
+# Somas, posição entre as combinações e acertos calculados à parte, em Python.
+rodar_com() { # texto da entrada, opções
+  local entrada=$1
+  shift
+  SAIDA=$(PATH=$T/bin:$PATH bash "$APP" "$@" 2>"$T/erros" <<<"$entrada")
+  CODIGO=$?
+  ERROS=$(<"$T/erros")
+}
+limpar
+seus=$'46 38 32 17 14 10\n\n1,19,22,39,45,59\r\n09-13-16-33-34-60'
+COLUMNS=200 rodar_com "$seus" --analisar --data $REF
+igual 'três jogos aceitos com vírgula, hífen e linha vazia' '0|10 14 17 32 38 46|01 19 22 39 45 59|09 13 16 33 34 60' \
+  "$CODIGO|$(sed -n 's/  média.*//; s/^  [1-7])  //p' <<<"$SAIDA" | sed 's/[·░▒▓█]//g' | paste -sd '|')"
+igual 'posição entre todas as combinações' '99,9 52,2 81,3' "$(sed -nE 's/.*quente que ([0-9,]+)%.*/\1/p' <<<"$SAIDA" | paste -sd ' ')"
+contem 'quadra no passado' 'sena 0, quina 0, quadra 1 em 659 concursos; melhor resultado: 4 de 6, no concurso 2593, de 17/05/2023' "$SAIDA"
+contem 'melhor resultado mais recente' 'melhor resultado: 3 de 6, no concurso 3098, de 13/12/2026' "$SAIDA"
+contem 'compara os jogos' 'Mais quente: jogo 1. Mais frio: jogo 2.' "$SAIDA"
+rodar_com '28 30 33 43 51 57' --analisar --data $REF
+contem 'jogo que já foi sorteado' 'sena 1, quina 0' "$SAIDA"
+rodar_com $'1 2 3 4 5 6\n6 5 4 3 2 1' --analisar --data $REF
+contem 'jogos iguais contam uma vez' '1 em 50.063.860.' "$SAIDA"
+contem 'jogos iguais são avisados' 'o total é 1.' "$SAIDA"
+printf '1 2 3 4 5 6' >"$T/jogos.txt"
+rodar --analisar "$T/jogos.txt" --data $REF
+contem 'lê de arquivo sem quebra no fim' '1)  01' "$SAIDA"
+rodar --analisar "$T/nao-existe"
+igual 'arquivo que não existe falha' '1|' "$CODIGO|$SAIDA"
+igual 'a análise não grava nada' nao "$([[ -e $PASTA ]] && echo sim || echo nao)"
+for ruim in '1 2 3 4 5' '1 2 3 4 5 6 7' '0 2 3 4 5 6' '1 2 3 4 5 61' '1 1 3 4 5 6' '1 2 3 4 5 a' '08 09 010 1 2 3' ''; do
+  rodar_com "$ruim" --analisar
+  igual "jogo recusado: '$ruim'" '2|' "$CODIGO|$SAIDA"
+done
+rodar_com $'1 2 3 4 5 6\n1 2 3 4 5' --analisar
+contem 'o erro diz a linha' 'linha 2:' "$ERROS"
+
 echo '# Volante'
 rodar --ranking --data $REF
 ranking=$SAIDA
@@ -331,7 +367,7 @@ igual 'sem terminal mostra o mapa e não espera' '0|' "$CODIGO|$ERROS"
 igual 'saída redirecionada sem ANSI' 0 "$(grep -c $'\e' <<<"$SAIDA")"
 for largura in 40 60 80 120; do
   export COLUMNS=$largura
-  for tela in '--mapa --tinta' '--ranking --tinta' '--jogos 7 --semente 9 --detalhes'; do
+  for tela in '--mapa --tinta' '--ranking --tinta' '--jogos 7 --semente 9 --detalhes' "--analisar $T/jogos.txt"; do
     # shellcheck disable=SC2086
     rodar $tela --data $REF
     maior=$(while IFS= read -r linha; do
@@ -365,7 +401,7 @@ colunas=$(while IFS= read -r linha; do
 done <<<"$SAIDA" | sort -u | wc -l | tr -d ' ')
 igual 'soma de quatro dígitos não desalinha o ranking' 1 "$colunas"
 limpar
-for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0' '--jogo --detalhes' '--jogos 2 --detalhes --json'; do
+for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0' '--jogo --detalhes' '--analisar --json' '--analisar --tinta' '--jogos 2 --detalhes --json'; do
   # shellcheck disable=SC2086
   rodar $opcoes
   igual "uso recusado: $opcoes" '2|' "$CODIGO|$SAIDA"
@@ -380,11 +416,13 @@ if command -v script >/dev/null; then
   terminal() { # teclas, variáveis e opções
     printf '%b' "$1" | script -qec "stty cols 80 -echo; env $2 bash '$APP' $3; echo codigo=\$?" /dev/null 2>&1 | tr -d '\r'
   }
-  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n0\n' TERM=xterm-256color "--data $REF")
+  SAIDA=$(terminal '9\n1\n\n5\n\n4\n\n3\n\n2\n\n7\n1 2 3 4 5 6\n\n\n1\n\n0\n' TERM=xterm-256color "--data $REF")
   contem 'menu recusa opção inválida' 'Opção inválida' "$SAIDA"
   contem 'menu mostra a sugestão' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'menu liga os traços' 'traços (ligado)' "$SAIDA"
-  igual 'menu sorteia cinco jogos' 5 "$(grep -cE '^  [1-5]\) .*média de' <<<"$SAIDA")"
+  igual 'menu sorteia cinco jogos' 5 "$(sed -n '/JOGOS NOVOS/,/Calor/p' <<<"$SAIDA" | grep -cE '^  [1-5]\) .*média de')"
+  contem 'menu analisa o jogo digitado' 'ANÁLISE DOS SEUS JOGOS: 1' "$SAIDA"
+  igual 'o mapa segue com a sugestão depois da análise' 2 "$(grep -c 'SUGESTÃO: 10 14 17 32 38 46' <<<"$SAIDA")"
   contem 'menu sai com 0' 'codigo=0' "$SAIDA"
   contem 'terminal recebe cores' $'\e[' "$SAIDA"
   igual 'não apaga o histórico do terminal' 0 "$(grep -cE $'\e\\[[0-9]*J|\ec' <<<"$SAIDA")"
