@@ -6,7 +6,7 @@ Sugere seis dezenas da Mega-Sena no terminal e mostra por que cada uma foi escol
 
 - 🔥 **Mapa de calor** das 60 dezenas nos quatro quadrantes do volante, com os concursos dos últimos cinco anos.
 - 🎯 **Sugestão explicada**: quantas vezes cada dezena saiu e por que ela entrou no jogo.
-- 🎟️ **Até sete jogos** de uma vez, sem repetir dezenas entre eles.
+- 🎟️ **Jogos novos a cada sorteio**, até sete de uma vez, com histórico para nunca repetir um jogo.
 - 📴 **Funciona sem internet**: o histórico conferido na CAIXA vem dentro do programa.
 - ♿ **Legível sem cores**: cada nível de calor também tem um símbolo.
 
@@ -49,7 +49,7 @@ Sem opções, o programa abre o menu. A opção 1 mostra o mapa e a sugestão:
 bash sort-loteria.sh
 ```
 
-![Menu do programa depois de escolher a opção de cinco jogos diferentes](docs/imagens/menu.png)
+![Menu do programa depois de sortear cinco jogos novos](docs/imagens/menu.png)
 
 Para usar direto ou em scripts:
 
@@ -59,7 +59,8 @@ Para usar direto ou em scripts:
 | `bash sort-loteria.sh --mapa --tinta --sem-cor` | ✏️ com desempate por traços, comparado ao modo normal, sem cores |
 | `bash sort-loteria.sh --ranking` | 🏆 as 60 dezenas em ordem, por quadrante |
 | `bash sort-loteria.sh --jogo --data 2026-12-31` | 🎯 só as seis dezenas, para a data pedida |
-| `bash sort-loteria.sh --jogos 5` | 🎟️ cinco jogos, um por linha |
+| `bash sort-loteria.sh --jogos 5` | 🎟️ sorteia cinco jogos novos, um por linha |
+| `bash sort-loteria.sh --historico` | 🗂️ os jogos já sorteados, com data e hora |
 | `bash sort-loteria.sh --jogo --json` | 🧩 resultado e dados do cálculo em JSON |
 | `bash sort-loteria.sh --atualizar` | 🔄 busca na CAIXA só os concursos que faltam |
 | `bash sort-loteria.sh --corrigir 2955` | 🩹 confere um concurso na CAIXA e corrige a base |
@@ -67,12 +68,20 @@ Para usar direto ou em scripts:
 
 ## 🧮 Como as dezenas são escolhidas
 
+### Sugestão fixa, no mapa e em `--jogo`
+
 1. O volante é dividido em quatro quadrantes de 3 × 5 dezenas.
 2. A dezena que mais saiu em cada quadrante entra no jogo: são quatro.
 3. Das quatro segundas colocadas, entram as duas que mais saíram.
 4. No empate, vale a menor dezena. Com `--tinta`, vale antes a que tem menos traços em um mostrador digital.
 
-Em `--jogos`, cada jogo repete a regra com as dezenas que sobraram.
+Ela só muda quando há concurso novo na base.
+
+### Sorteio, em `--jogos` e na opção 5 do menu
+
+Cada jogo sai na hora: uma dezena de cada quadrante e mais duas de quadrantes diferentes. As que mais saíram têm um pouco mais de peso. Os jogos de um mesmo sorteio não repetem dezenas, e um jogo do histórico não volta a sair.
+
+O histórico fica em `~/.local/share/sort-loteria/jogos.tsv`. Para recomeçar, apague esse arquivo.
 
 ![Ranking das 60 dezenas por quadrante, com ocorrências, porcentagem e traços](docs/imagens/ranking.png)
 

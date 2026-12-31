@@ -96,9 +96,53 @@ if command -v jq >/dev/null; then
   igual 'com traços a 46 lidera o Q4' '[46]' "$(jq -c '[.jogos[0].escolhas[]|select(.quadrante==4 and .papel=="lider").dezena]' <<<"$SAIDA")"
   igual 'traços de 1, 11, 38 e 46' '[10,12]' "$(jq -c '[.jogos[0].escolhas[]|select(.quadrante==4).tracos]|sort' <<<"$SAIDA")"
 fi
+echo '# Sorteio de jogos'
 rodar --jogos 7 --data $REF
 igual 'sete jogos usam 42 dezenas distintas' '7 42' "$(wc -l <<<"$SAIDA" | tr -d ' ') $(tr ' ' '\n' <<<"$SAIDA" | sort -u | wc -l | tr -d ' ')"
-igual 'o primeiro dos jogos é a sugestão' '10 14 17 32 38 46' "${SAIDA%%$'\n'*}"
+igual 'todo jogo usa os quatro quadrantes, até duas dezenas em cada' 7 "$(awk '{
+  split("", q); for (i = 1; i <= 6; i++) q[1 + 2 * ($i > 30) + (($i - 1) % 10 >= 5)]++
+  if (q[1] && q[2] && q[3] && q[4] && q[1] < 3 && q[2] < 3 && q[3] < 3 && q[4] < 3) n++
+} END { print n + 0 }' <<<"$SAIDA")"
+primeiros=$SAIDA
+rodar --jogos 7 --data $REF
+igual 'outro sorteio traz outros jogos' 14 "$(printf '%s\n' "$primeiros" "$SAIDA" | sort -u | wc -l | tr -d ' ')"
+rodar --historico
+igual 'o histórico guarda os jogos na ordem' "$primeiros"$'\n'"$(tail -7 <<<"$SAIDA" | cut -c19-)" "$(cut -c19- <<<"$SAIDA")"
+rodar --jogos 3 --semente 2026 --data $REF
+semeados=$SAIDA
+rodar --jogos 3 --semente 2026 --data $REF
+igual 'a mesma semente repete o sorteio' "$semeados" "$SAIDA"
+rodar --historico
+igual 'com semente nada entra no histórico' 14 "$(wc -l <<<"$SAIDA" | tr -d ' ')"
+# od simulado: a primeira semente repete um jogo do histórico e a segunda não.
+limpar
+rodar --jogos 1 --semente 6 --data $REF
+repetido=$SAIDA
+rodar --jogos 1 --semente 7 --data $REF
+esperado=$SAIDA
+mkdir -p "$PASTA"
+printf '2026-12-31 10:00\t%s\n' "$repetido" >"$PASTA/jogos.tsv"
+printf '#!/usr/bin/env bash\nif [[ -e %q ]]; then echo 6; else : >%q; echo 5; fi\n' "$T/chamado" "$T/chamado" >"$T/bin/od"
+chmod +x "$T/bin/od"
+rodar --jogos 1 --data $REF
+rm "$T/bin/od"
+igual 'jogo que já está no histórico não se repete' "$esperado" "$SAIDA"
+# Com 150 sementes fixas, as dezenas mais frequentes vêm mais que as menos frequentes.
+igual 'as mais frequentes têm mais peso' sim "$(for ((n = 1; n <= 150; n++)); do
+  bash "$APP" --jogos 1 --semente $((n * 9973)) --data $REF
+done | tr ' ' '\n' | awk '{ n[$1 + 0]++ } END {
+  split("10 17 14 11 32 43 38 46", a, " "); split("26 29 12 21 31 55 50 40", b, " ")
+  for (i = 1; i <= 8; i++) { x += n[a[i]]; y += n[b[i]] }
+  print (x > y ? "sim" : x " contra " y) }')"
+limpar
+rodar --historico
+igual 'histórico vazio' '0|Nenhum jogo sorteado ainda.' "$CODIGO|$SAIDA"
+mkdir -p "${PASTA%/*}"
+: >"$PASTA"
+rodar --jogos 2 --data $REF
+igual 'sem onde guardar, sorteia do mesmo jeito' '0 2' "$CODIGO $(wc -l <<<"$SAIDA" | tr -d ' ')"
+contem 'sem onde guardar, avisa' 'não foram guardados' "$ERROS"
+limpar
 
 echo '# Volante'
 rodar --ranking --data $REF
@@ -128,11 +172,11 @@ rodar --mapa --data 2026-01-01
 contem 'o 2955 entra na data de apuração' 'concurso 2955, de 01/01/2026' "$SAIDA"
 rodar --mapa --data 2025-12-31
 contem 'o 2955 fica fora em 31/12/2025' 'concurso 2954' "$SAIDA"
-for data in 2026-02-29 2026-13-01 2026-04-31 31/12/2026 ''; do
+for data in 1000-12-31 2026-02-29 2026-13-01 2026-04-31 31/12/2026 ''; do
   rodar --jogo --data "$data"
   igual "data recusada: '$data'" 2 "$CODIGO"
 done
-rodar --jogo --data 1990-01-01
+rodar --jogo --data 1997-01-01
 igual 'janela sem concursos falha' '1|' "$CODIGO|$SAIDA"
 
 echo '# Empates'
@@ -194,6 +238,7 @@ igual 'pede só o que falta' 'megasena 3100 3101' "$(sed 's|.*/||' "$T/api/pedid
 igual 'grava em ordem e sem zeros à esquerda' $'3100\t2020-12-17\t1\t2\t3\t4\t5\t60' "$(grep '^3100' "$PASTA/historico.tsv")"
 rodar --atualizar
 contem 'segunda vez não há novidade' 'já está em dia' "$SAIDA"
+igual 'atualização registra a data da consulta' "# conferida: $(TZ=America/Sao_Paulo date +%F)" "$(grep conferida "$PASTA/historico.tsv")"
 rodar --mapa --data 2020-12-31
 contem 'a tela mostra a base local' 'atualizada neste computador' "$SAIDA"
 preparar
@@ -202,7 +247,7 @@ intacta 'sem rede'
 resposta recente 3101 19/12/2020 '01 02 03 04 08 09'
 rodar --atualizar
 intacta 'queda no meio'
-for caso in '3101|19/12/2020|01 02 03 04 05|MEGA_SENA' '3100|19/12/2020|01 02 03 04 05 61|MEGA_SENA' \
+for caso in '3100|19/12/2020|01 02 03 04 05|MEGA_SENA' '3000|19/12/2020|01 02 03 04 05 06|MEGA_SENA' '3100|19/12/2020|01 02 03 04 05 61|MEGA_SENA' \
   '3100|19/12/2020|00 02 03 04 05 06|MEGA_SENA' '3100|19/12/2020|01 01 03 04 05 06|MEGA_SENA' \
   '3100|31/02/2020|01 02 03 04 05 06|MEGA_SENA' '3100|19/12/2999|01 02 03 04 05 06|MEGA_SENA' \
   '3100|19/12/2020|01 02 03 04 05 06|QUINA' '3099|15/12/2020|01 02 03 04 05 06|MEGA_SENA'; do
@@ -255,10 +300,12 @@ rodar --atualizar
 igual 'base corrompida é refeita e a antiga fica guardada' '0|lixo' "$CODIGO|$(<"$PASTA/historico.tsv.corrompido")"
 
 preparar
+guardar "# conferida: 2020-12-16"$'\n'"$base"
 resposta 3098 3098 13/12/2020 '14 16 25 33 34 36'
 rodar --corrigir 3098
 igual 'correção troca só o concurso' $'3098\t2020-12-13\t14\t16\t25\t33\t34\t36' "$(grep '^3098' "$PASTA/historico.tsv")"
-igual 'correção guarda a base anterior' "$base" "$(cat "$PASTA"/historico.anterior-*.tsv)"
+igual 'correção mantém a data da última consulta geral' '# conferida: 2020-12-16' "$(grep conferida "$PASTA/historico.tsv")"
+igual 'correção guarda a base anterior' "# conferida: 2020-12-16"$'\n'"$base" "$(cat "$PASTA"/historico.anterior-*.tsv)"
 contem 'correção registra a divergência' '34 35' "$(<"$PASTA/divergencias.log")"
 mkdir "$T/pobre"
 for p in bash awk cat mkdir date; do ln -s "$(command -v "$p")" "$T/pobre/$p"; done
@@ -283,7 +330,27 @@ for largura in 40 60 80 120; do
   done
 done
 unset COLUMNS
-for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar'; do
+for tela in --mapa --ranking --jogo --json; do
+  for tinta in '' --tinta; do
+    # shellcheck disable=SC2086
+    bash "$APP" $tela $tinta --data $REF >/dev/full 2>/dev/null
+    igual "$tela $tinta com o disco cheio falha" 1 $?
+  done
+done
+# 170 concursos com as seis dezenas no Q3 somam 1020 ocorrências.
+linhas=$'8000\t2020-01-01\t1\t2\t3\t4\t5\t6'
+for ((n = 1; n <= 170; n++)); do linhas+=$'\n'$((8000 + n))$'\t2026-01-01\t31\t32\t33\t34\t35\t41'; done
+guardar "$linhas"
+COLUMNS=80 rodar --ranking --data $REF
+colunas=$(while IFS= read -r linha; do
+  [[ $linha != @(Q|[\ 0-9])*' | '* ]] || {
+    linha=${linha%% | *}
+    echo "${#linha}"
+  }
+done <<<"$SAIDA" | sort -u | wc -l | tr -d ' ')
+igual 'soma de quatro dígitos não desalinha o ranking' 1 "$colunas"
+limpar
+for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0'; do
   # shellcheck disable=SC2086
   rodar $opcoes
   igual "uso recusado: $opcoes" '2|' "$CODIGO|$SAIDA"
@@ -302,7 +369,7 @@ if command -v script >/dev/null; then
   contem 'menu recusa opção inválida' 'Opção inválida' "$SAIDA"
   contem 'menu mostra a sugestão' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'menu liga os traços' 'traços (ligado)' "$SAIDA"
-  contem 'menu mostra cinco jogos' '5)  01 19 22 39 45 59' "$SAIDA"
+  igual 'menu sorteia cinco jogos' 5 "$(grep -cE '^  [1-5]\)  ([0-9]{2} ?){6}$' <<<"$SAIDA")"
   contem 'menu sai com 0' 'codigo=0' "$SAIDA"
   contem 'terminal recebe cores' $'\e[' "$SAIDA"
   igual 'não apaga o histórico do terminal' 0 "$(grep -cE $'\e\\[[0-9]*J|\ec' <<<"$SAIDA")"
@@ -315,7 +382,9 @@ if command -v script >/dev/null; then
   ) | script -qec "exec bash '$APP'" /dev/null >/dev/null 2>&1
   igual 'Ctrl+C encerra o menu com 130' 130 $?
   for sem in 'NO_COLOR=1 TERM=xterm|' 'TERM=dumb|' 'TERM=xterm|--sem-cor'; do
-    igual "sem cor: $sem" 0 "$(terminal '' "${sem%|*}" "--mapa ${sem#*|}" | grep -c $'\e')"
+    SAIDA=$(terminal '' "${sem%|*}" "--mapa --data $REF ${sem#*|}")
+    igual "sem cor: $sem" 0 "$(grep -c $'\e' <<<"$SAIDA")"
+    contem "sem cor: $sem mostra a sugestão" 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   done
 fi
 

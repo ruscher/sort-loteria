@@ -45,7 +45,7 @@ Cada leitura da base local exige: oito campos, data real, dezenas distintas de 1
 
 1. Uma trava impede duas atualizações ao mesmo tempo; a segunda espera até 60 segundos.
 2. O programa consulta o concurso mais recente e baixa só os que faltam, por HTTPS, com limite de 20 segundos e até duas novas tentativas.
-3. A resposta precisa ser da Mega-Sena, do concurso pedido, com data que não seja futura.
+3. A resposta precisa ser da Mega-Sena, do concurso pedido, com data que não seja futura. Se o mais recente vier abaixo do que a base já tem, a atualização falha.
 4. A base nova é validada inteira e troca a antiga de uma vez. Qualquer falha mantém a antiga.
 
-`--corrigir N` consulta o concurso N na CAIXA. Se houver diferença, guarda a base anterior em `historico.anterior-*.tsv`, corrige a linha e anota os dois valores em `divergencias.log`.
+`--corrigir N` consulta o concurso N na CAIXA. Se houver diferença, guarda a base anterior em `historico.anterior-*.tsv`, corrige a linha e anota os dois valores em `divergencias.log`. A data da última consulta não muda, porque só um concurso foi conferido.

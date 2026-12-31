@@ -9,7 +9,7 @@ O projeto começou em um repositório vazio, [ruscher/sort-loteria](https://gith
 - Um único script Bash, que funciona copiado sozinho para uma pasta vazia.
 - Análise sem rede: a base dos cinco anos vai dentro do script, como texto que nunca é executado.
 - Rede só quando a pessoa pede, com `--atualizar` ou `--corrigir`.
-- Resultado igual para a mesma base, data e configuração.
+- Sugestão fixa igual para a mesma base, data e configuração; jogos novos a cada sorteio, sem repetir os do histórico.
 
 ## Dependências
 

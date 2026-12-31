@@ -10,8 +10,9 @@ Abre quando a entrada e a saída são um terminal e nenhum comando foi dado.
 | 2 | ranking por quadrante |
 | 3 | o que as probabilidades dizem |
 | 4 | liga ou desliga o desempate por traços e compara os dois modos |
-| 5 | cinco jogos diferentes |
-| 6 | atualização pela CAIXA |
+| 5 | sorteia cinco jogos novos |
+| 6 | jogos já sorteados |
+| 7 | atualização pela CAIXA |
 | 0 | sair |
 
 Enter volta ao menu. Uma opção inválida mostra o aviso e o menu de novo. Fim de arquivo (Ctrl+D) sai com código 0; Ctrl+C, com 130.
@@ -24,12 +25,14 @@ Enter volta ao menu. Uma opção inválida mostra o aviso e o menu de novo. Fim 
 | `--mapa` | cabeçalho, mapa, sugestão e motivos; com `--tinta`, também a comparação |
 | `--ranking` | cabeçalho e as 60 dezenas em ordem |
 | `--jogo` | seis dezenas em ordem crescente, separadas por um espaço, e uma quebra de linha |
-| `--jogos N` | N linhas no formato de `--jogo`, com N de 1 a 7 |
+| `--jogos N` | N jogos sorteados no formato de `--jogo`, um por linha, com N de 1 a 7; guarda no histórico |
+| `--jogos N --semente S` | repete o sorteio S, sem ler nem gravar o histórico |
+| `--historico` | data, hora e dezenas de cada jogo sorteado, do mais antigo ao mais novo |
 | `--atualizar` | uma linha com o resultado; o progresso vai para stderr |
 | `--corrigir N` | se o concurso confere ou o que mudou |
 | `--ajuda`, `--versao` | ajuda; nome e versão |
 
-`--data`, `--tinta`, `--json` e `--sem-cor` combinam com os comandos de análise. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
+`--data`, `--tinta` e `--json` só combinam com os comandos de análise; `--tinta` não vale para `--jogos`, que sorteia. `--data` aceita datas a partir de 1996. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
 
 O JSON traz a janela, a base com SHA-256 dos concursos analisados, a configuração, as 60 frequências e cada jogo com `dezenas` (números) e `texto` (formatado).
 
@@ -48,7 +51,7 @@ SORT LOTERIA | Mega-Sena
 Período:  01/01/2022 a 31/12/2026
 Último:   concurso 3099, de 15/12/2026
 Análise:  659 concursos (2441 a 3099)
-Origem:   CAIXA (cópia que vem com o programa)
+Origem:   CAIXA (base atualizada neste computador)
 Situação: consultada em 31/12/2026
 
 Q1 superior esquerda: 965           | Q2 superior direita: 979
@@ -77,13 +80,15 @@ SUGESTÃO: 10 14 17 32 38 46
 
 Regra: a mais frequente de cada quadrante, mais as duas melhores vice-líderes.
 Frequência passada não muda a chance de nenhuma dezena.
+Esta sugestão só muda quando há sorteio novo. Para jogos diferentes a cada vez,
+use --jogos ou a opção 5 do menu.
 ```
 
 ```text
-$ bash sort-loteria.sh --jogos 5
-10 14 17 32 38 46
-11 25 27 43 53 56
-05 06 30 35 37 44
-09 13 16 33 34 60
-01 19 22 39 45 59
+$ bash sort-loteria.sh --jogos 5 --semente 2026
+14 16 30 44 51 56
+08 13 25 31 35 39
+03 10 20 36 37 42
+19 22 27 40 53 60
+02 06 17 33 38 54
 ```

@@ -8,6 +8,7 @@ VERSAO=1.0.0
 API=https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena
 PASTA=${XDG_DATA_HOME:-${HOME:-}/.local/share}/sort-loteria
 ARQUIVO=$PASTA/historico.tsv
+SORTEADOS=$PASTA/jogos.tsv
 NOMES=('' 'superior esquerda' 'superior direita' 'inferior esquerda' 'inferior direita')
 CANTOS=(0 1 6 31 36)
 
@@ -31,7 +32,8 @@ Comandos (sem comando, abre o menu; fora de um terminal, mostra o mapa):
   --mapa           mapa de calor, sugestão e motivo de cada dezena
   --ranking        as 60 dezenas ordenadas por quadrante
   --jogo           só as seis dezenas, em uma linha
-  --jogos N        N jogos sem dezenas repetidas entre eles (1 a 7)
+  --jogos N        sorteia N jogos novos (1 a 7) e guarda no histórico
+  --historico      os jogos já sorteados
   --atualizar      busca na CAIXA os concursos que faltam
   --corrigir N     confere o concurso N na CAIXA e corrige a base se divergir
   --ajuda          esta ajuda
@@ -40,6 +42,7 @@ Comandos (sem comando, abre o menu; fora de um terminal, mostra o mapa):
 Opções:
   --data AAAA-MM-DD  analisa os cinco anos até essa data (padrão: hoje)
   --tinta            desempata pela menor quantidade de traços
+  --semente N        com --jogos, repete o sorteio de número N, sem histórico
   --json             resultado em JSON, com os dados para refazer o cálculo
   --sem-cor          não usa cores (NO_COLOR também funciona)
 
@@ -58,10 +61,11 @@ dias_no_mes() {
   esac
 }
 
+# A Mega-Sena começou em 1996; antes disso não há o que analisar.
 data_valida() {
   [[ $1 == [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] ]] || return 1
   local ano=$((10#${1:0:4})) mes=$((10#${1:5:2})) dia=$((10#${1:8:2}))
-  ((ano >= 1000 && mes >= 1 && mes <= 12 && dia >= 1)) || return 1
+  ((ano >= 1996 && mes >= 1 && mes <= 12 && dia >= 1)) || return 1
   dias_no_mes "$ano" "$mes"
   ((dia <= DIAS))
 }
@@ -184,12 +188,14 @@ baixar_concurso() {
   printf '%s\n' "$linha"
 }
 
-# Grava as linhas de $1 como a nova base, só depois de validar tudo.
+# Grava as linhas de $1 como a nova base, só depois de validar tudo. $2 é a data
+# da última consulta ao concurso mais recente, vazia se desconhecida.
 publicar_base() {
   local nova=$TEMP/historico.tsv
   {
     printf '# Mega-Sena: concurso, data de apuração, seis dezenas\n'
-    printf '# origem: %s\n# conferida: %s\n' "$API" "$HOJE"
+    printf '# origem: %s\n' "$API"
+    [[ -z $2 ]] || printf '# conferida: %s\n' "$2"
     grep -v '^#' <<<"$1"
   } >"$nova" || return 1
   validar_base "$HOJE" <"$nova" || return 1
@@ -235,6 +241,10 @@ acrescentar_concursos() {
   local_ultimo=$ULTIMO
   recente=$(baixar_concurso '') || return 1
   remoto=${recente%%$'\t'*}
+  if ((remoto < local_ultimo)); then
+    erro "a CAIXA informou o concurso $remoto como o mais recente, mas a base já vai até o $local_ultimo. Tente mais tarde."
+    return 1
+  fi
   if ((remoto == local_ultimo)) && [[ ${BASE##*$'\n'} != "$recente" ]]; then
     erro "o concurso $remoto está diferente na CAIXA. Confira com: --corrigir $remoto"
     return 1
@@ -249,7 +259,7 @@ acrescentar_concursos() {
     fi
     novas+=$'\n'$linha
   done
-  publicar_base "$BASE$novas" || return 1
+  publicar_base "$BASE$novas" "$HOJE" || return 1
   if [[ $novas ]]; then
     printf 'Base atualizada: %d concurso(s) novo(s), até o %d.\n' "$((remoto - local_ultimo))" "$remoto"
   else
@@ -273,7 +283,7 @@ corrigir_concurso() {
   printf -v agora '%(%Y%m%dT%H%M%S)T' -1
   copia=$PASTA/historico.anterior-$agora-$n.tsv
   printf '%s\n' "$BASE" >"$copia" || return 1
-  publicar_base "$corrigida" || return 1
+  publicar_base "$corrigida" "$CONFERIDA" || return 1
   printf '%s\tantes: %s\tdepois: %s\tfonte: %s/%d\n' \
     "$agora" "${atual//$'\t'/ }" "${oficial//$'\t'/ }" "$API" "$n" >>"$PASTA/divergencias.log" ||
     aviso 'a correção foi feita, mas o registro da divergência não pôde ser gravado.'
@@ -284,9 +294,10 @@ corrigir_concurso() {
 # --- Cálculo ---
 
 # Escreve registros TSV: R (resumo), S (soma do quadrante), D (dezena),
-# J (dezena escolhida, com o motivo). $1 liga o desempate por traços.
+# J (dezena escolhida, com o motivo). $1 liga o desempate por traços; $2 é a
+# quantidade de jogos e $3 a semente do sorteio, ou 0 para a sugestão fixa.
 calcular() {
-  LC_ALL=C awk -F '\t' -v tinta="$1" -v jogos="$2" -v limite="$LIMITE" -v fim="$DATA" '
+  LC_ALL=C awk -F '\t' -v tinta="$1" -v jogos="$2" -v semente="$3" -v limite="$LIMITE" -v fim="$DATA" '
     function tracos(d) { return (d > 9 ? segmentos[int(d / 10)] : 0) + segmentos[d % 10] }
     function antes(a, b) {
       if (f[a] != f[b]) return f[a] > f[b]
@@ -297,6 +308,31 @@ calcular() {
       if (!p || f[v] != f[p]) return ""
       return sprintf("; empate com %02d, decidido %s", p, \
         tinta && tracos(v) != tracos(p) ? "por menos traços (" tracos(v) " contra " tracos(p) ")" : "pela menor dezena")
+    }
+    # Gerador próprio (MINSTD): o rand() muda de um awk para outro.
+    function aleatorio() {
+      semente = (semente * 16807) % 2147483647
+      return semente / 2147483647
+    }
+    # Sorteia uma dezena livre do quadrante, com peso igual às ocorrências mais
+    # uma, para que a dezena que nunca saiu também possa vir.
+    function sortear(g, q,    i, d, total, alvo) {
+      for (i = 1; i <= 15; i++) if (!(ordem[q, i] in jogo)) total += f[ordem[q, i]] + 1
+      alvo = aleatorio() * total
+      for (i = 1; i <= 15; i++) {
+        d = ordem[q, i]
+        if (d in jogo) continue
+        alvo -= f[d] + 1
+        if (alvo < 0) break
+      }
+      jogo[d] = g
+      papel[d] = "sorteada"
+      motivo[d] = "sorteada no Q" q
+    }
+    function escolher(d, tipo, texto) {
+      jogo[d] = 1
+      papel[d] = tipo
+      motivo[d] = texto
     }
     BEGIN {
       split("6 2 5 5 4 5 6 3 7 6", lista, " ")
@@ -334,33 +370,31 @@ calcular() {
           print "D", d, q, i, f[d], sprintf("%.2f", 100 * f[d] / n), nivel, tracos(d)
         }
       }
-      for (g = 1; g <= jogos; g++) {
-        for (d in motivo) delete motivo[d]
-        # Em cada quadrante: líder, vice e terceira entre as ainda não usadas.
+      if (semente) {
+        for (g = 1; g <= jogos; g++) {
+          for (q = 1; q <= 4; q++) sortear(g, q)
+          a = 1 + int(4 * aleatorio())
+          b = 1 + int(3 * aleatorio())
+          if (b >= a) b++
+          sortear(g, a)
+          sortear(g, b)
+        }
+      } else {
         for (q = 1; q <= 4; q++) {
-          c = 0
-          for (i = 1; i <= 15 && c < 3; i++)
-            if (!(ordem[q, i] in usada)) topo[q, ++c] = ordem[q, i]
-          motivo[topo[q, 1]] = "líder do Q" q empate(topo[q, 1], topo[q, 2])
-          papel[topo[q, 1]] = "lider"
-          for (i = q; i > 1 && antes(topo[q, 2], vice[i - 1]); i--) {
+          escolher(ordem[q, 1], "lider", "líder do Q" q empate(ordem[q, 1], ordem[q, 2]))
+          for (i = q; i > 1 && antes(ordem[q, 2], vice[i - 1]); i--) {
             vice[i] = vice[i - 1]
             de[i] = de[i - 1]
           }
-          vice[i] = topo[q, 2]
+          vice[i] = ordem[q, 2]
           de[i] = q
         }
-        for (i = 1; i <= 2; i++) {
-          motivo[vice[i]] = "vaga extra, vice do Q" de[i] empate(vice[i], topo[de[i], 3]) \
-            (i == 2 ? empate(vice[2], vice[3]) : "")
-          papel[vice[i]] = "extra"
-        }
-        for (d = 1; d <= 60; d++)
-          if (d in motivo) {
-            print "J", g, d, papel[d], motivo[d]
-            usada[d]
-          }
+        for (i = 1; i <= 2; i++)
+          escolher(vice[i], "extra", "vaga extra, vice do Q" de[i] empate(vice[i], ordem[de[i], 3]) \
+            (i == 2 ? empate(vice[2], vice[3]) : ""))
       }
+      for (d = 1; d <= 60; d++)
+        if (d in jogo) print "J", jogo[d], d, papel[d], motivo[d]
     }' OFS='\t' - <<<"$BASE"
 }
 
@@ -383,13 +417,42 @@ analisar() {
         PAPEL[$a,$b]=$c MOTIVO[$a,$b]=$d
         ;;
     esac
-  done < <(calcular "$TINTA" "$QUANTOS")
+  done < <(calcular "$TINTA" "$QUANTOS" "$SEMENTE")
   if ((TOTAL == 0)); then
     data_br "$INICIO"
     local de=$DATA_BR
     data_br "$DATA"
     erro "a base não tem concursos entre $de e $DATA_BR."
     return 1
+  fi
+}
+
+# --- Sorteio de jogos novos ---
+
+ler_sorteados() {
+  HISTORICO=''
+  [[ -e $SORTEADOS ]] || return 0
+  HISTORICO=$(cat -- "$SORTEADOS")$'\n'
+}
+
+# Sorteia $1 jogos que não estejam no histórico e os guarda nele.
+sortear_jogos() {
+  local jogo repetido=1 agora linhas=''
+  QUANTOS=$1
+  ler_sorteados
+  while ((repetido)); do
+    SEMENTE=$(od -An -N4 -tu4 /dev/urandom) || return 1
+    SEMENTE=$((SEMENTE % 2147483646 + 1))
+    analisar || return 1
+    repetido=0
+    for jogo in "${JOGOS[@]}"; do
+      [[ $HISTORICO != *$'\t'"$jogo"$'\n'* ]] || repetido=1
+    done
+  done
+  TZ=$FUSO printf -v agora '%(%Y-%m-%d %H:%M)T' -1
+  for jogo in "${JOGOS[@]}"; do linhas+=$agora$'\t'$jogo$'\n'; done
+  if ! { mkdir -p -- "$PASTA" && printf '%s' "$linhas" >>"$SORTEADOS"; }; then
+    aviso 'os jogos não foram guardados no histórico e podem se repetir.'
   fi
 }
 
@@ -527,13 +590,14 @@ tela_mapa() {
   mapa
   titulo "SUGESTÃO: ${JOGOS[1]}"
   justificativas
+  if ((TINTA)); then tela_comparacao; fi
   printf '\n'
   paragrafo '' '' 'Regra: a mais frequente de cada quadrante, mais as duas melhores vice-líderes. Frequência passada não muda a chance de nenhuma dezena.'
-  if ((TINTA)); then tela_comparacao; fi
+  paragrafo '' '' 'Esta sugestão só muda quando há sorteio novo. Para jogos diferentes a cada vez, use --jogos ou a opção 5 do menu.'
 }
 
 tela_ranking() {
-  local grupo q i d colunas largura=25 tracos separador
+  local grupo q i d colunas largura=26 tracos separador
   local -a grupos=('1 2 3 4') quadrantes
   DIGITOS=$((${#MAX} > 2 ? ${#MAX} : 2))
   colunas=$(((LARGURA + 3) / (largura + 3)))
@@ -559,18 +623,18 @@ tela_ranking() {
         celula "$d"
         tracos=''
         ((! TINTA)) || printf -v tracos '%2dt' "${TRACOS[d]}"
-        printf '%s%2d. %s %5s%% %-*s' "$separador" "$i" "$CELULA" "${PCT[d]/./,}" \
-          $((largura - 17 - DIGITOS)) "$tracos"
+        printf '%s%2d. %s %6s%% %-*s' "$separador" "$i" "$CELULA" "${PCT[d]/./,}" \
+          $((largura - 18 - DIGITOS)) "$tracos"
         separador=' | '
       done
       printf '\n'
     done
   done
   printf '\n'
-  legenda
   if ((TINTA)); then
-    paragrafo '       ' '       ' '12t = 12 traços no mostrador de sete segmentos, usados só no desempate.'
+    paragrafo 'Traços: ' '       ' '12t = 12 traços no mostrador de sete segmentos, usados só no desempate.'
   fi
+  legenda
 }
 
 tela_comparacao() {
@@ -583,7 +647,7 @@ tela_comparacao() {
       printf -v ordem '%02d' "$d"
       jogo[modo]+="${jogo[modo]:+ }$ordem"
       [[ $papel != lider ]] || lider[$modo,${QUAD[d]}]=$ordem
-    done < <(calcular "$modo" 1)
+    done < <(calcular "$modo" 1 0)
   done
   titulo 'COMPARAÇÃO: desempate por traços'
   if ((LARGURA >= 52)); then
@@ -618,13 +682,30 @@ tela_probabilidade() {
 
 tela_jogos() {
   local g
-  titulo "$QUANTOS JOGOS, SEM REPETIR DEZENAS"
+  titulo "$QUANTOS JOGOS NOVOS"
   for ((g = 1; g <= QUANTOS; g++)); do printf '  %d)  %s\n' "$g" "${JOGOS[g]}"; done
-  paragrafo '' '' "O primeiro é a sugestão principal. Cada jogo seguinte aplica a mesma regra às dezenas que sobraram. Chance de as seis saírem em um deles: $QUANTOS em 50.063.860."
+  printf '\n'
+  paragrafo '' '' 'Sorteados na hora: as dezenas que mais saíram têm um pouco mais de peso, e todo jogo usa os quatro quadrantes. Ficam guardados para não se repetirem.'
+  paragrafo '' '' "Chance de as seis saírem em um deles: $QUANTOS em 50.063.860."
+}
+
+tela_historico() {
+  local momento jogo
+  ler_sorteados
+  if [[ -z $HISTORICO ]]; then
+    printf 'Nenhum jogo sorteado ainda.\n'
+    return
+  fi
+  while IFS=$'\t' read -r momento jogo; do
+    [[ $jogo ]] || continue
+    data_br "$momento"
+    printf '%s %s  %s\n' "$DATA_BR" "${momento:11}" "$jogo"
+  done <<<"$HISTORICO"
 }
 
 imprimir_json() {
-  local d g numero virgula soma lista='' completa=false tinta=false conferida=null
+  local d g numero virgula soma lista='' completa=false tinta=false conferida=null semente=null
+  ((SEMENTE == 0)) || semente=$SEMENTE
   [[ -z $CONFERIDA ]] || conferida="\"$CONFERIDA\""
   ((PREVIO == 0)) || completa=true
   ((TINTA == 0)) || tinta=true
@@ -634,7 +715,7 @@ imprimir_json() {
   printf '"janela":{"inicio":"%s","fim":"%s","cobertura_completa":%s},' "$INICIO" "$DATA" "$completa"
   printf '"base":{"fonte":"%s","conferida":%s,"primeiro_concurso":%d,"ultimo_concurso":%d,"data_ultimo_concurso":"%s","concursos":%d,"sha256":"%s"},' \
     "$API" "$conferida" "$PRIMEIRO" "$FINAL" "$DATA_FINAL" "$TOTAL" "${soma%% *}"
-  printf '"configuracao":{"tinta":%s,"jogos":%d},' "$tinta" "$QUANTOS"
+  printf '"configuracao":{"tinta":%s,"jogos":%d,"semente":%s},' "$tinta" "$QUANTOS" "$semente"
   printf '"frequencias":[%s],"quadrantes":[%d,%d,%d,%d],"jogos":[' "$lista" "${SOMA[@]}"
   for ((g = 1; g <= QUANTOS; g++)); do
     lista='' virgula=''
@@ -662,7 +743,6 @@ encerrar_menu() {
 
 menu() {
   local opcao estado
-  QUANTOS=5
   trap 'encerrar_menu 130' INT
   analisar || exit 1
   preparar_tela
@@ -673,8 +753,8 @@ menu() {
     preparar_tela
     titulo 'MENU'
     printf '  1  Mapa e sugestão\n  2  Ranking por quadrante\n  3  Entenda as probabilidades\n'
-    printf '  4  Desempate por traços (%s)\n  5  Cinco jogos diferentes\n' "$estado"
-    printf '  6  Atualizar a base pela CAIXA\n  0  Sair\n'
+    printf '  4  Desempate por traços (%s)\n  5  Sortear cinco jogos novos\n' "$estado"
+    printf '  6  Jogos já sorteados\n  7  Atualizar a base pela CAIXA\n  0  Sair\n'
     read -rp 'Escolha uma opção: ' opcao || encerrar_menu
     preparar_tela
     printf '\n'
@@ -692,8 +772,14 @@ menu() {
         fi
         tela_comparacao
         ;;
-      5) tela_jogos ;;
-      6)
+      5)
+        sortear_jogos 5 || exit 1
+        tela_jogos
+        SEMENTE=0 QUANTOS=1
+        analisar || exit 1
+        ;;
+      6) tela_historico ;;
+      7)
         printf 'Consultando a CAIXA...\n'
         if atualizar_base; then
           carregar_base
@@ -704,7 +790,7 @@ menu() {
         ;;
       0) encerrar_menu ;;
       *)
-        printf 'Opção inválida. Digite um número de 0 a 6.\n'
+        printf 'Opção inválida. Digite um número de 0 a 7.\n'
         continue
         ;;
     esac
@@ -721,20 +807,21 @@ escolher_comando() {
 }
 
 principal() {
-  local fuso=America/Sao_Paulo alvo=''
+  local alvo='' quantidade='' so_analise=''
   shopt -s extglob
+  FUSO=America/Sao_Paulo
   # Sem o banco de fusos, o Bash usaria UTC em silêncio.
-  [[ -e /usr/share/zoneinfo/$fuso ]] || fuso='<-03>3'
-  TZ=$fuso printf -v HOJE '%(%Y-%m-%d)T' -1
-  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1
+  [[ -e /usr/share/zoneinfo/$FUSO ]] || FUSO='<-03>3'
+  TZ=$FUSO printf -v HOJE '%(%Y-%m-%d)T' -1
+  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1 SEMENTE=0
   while (($#)); do
     case $1 in
-      --mapa | --ranking | --jogo | --atualizar | --ajuda | --versao) escolher_comando "${1#--}" ;;
+      --mapa | --ranking | --jogo | --historico | --atualizar | --ajuda | --versao) escolher_comando "${1#--}" ;;
       -h | --help) escolher_comando ajuda ;;
       --jogos)
         escolher_comando jogos
         [[ ${2-} == [1-7] ]] || erro_de_uso '--jogos pede uma quantidade de 1 a 7.'
-        QUANTOS=$2
+        quantidade=$2
         shift
         ;;
       --corrigir)
@@ -745,21 +832,36 @@ principal() {
         ;;
       --data)
         data_valida "${2-}" || erro_de_uso '--data pede uma data real no formato AAAA-MM-DD, como 2026-12-31.'
-        DATA=$2
+        DATA=$2 so_analise=$1
         shift
         ;;
-      --tinta) TINTA=1 ;;
-      --json) JSON=1 ;;
+      --semente)
+        [[ ${2-} == [1-9]*([0-9]) && ${#2} -le 10 && $2 -lt 2147483647 ]] || erro_de_uso '--semente pede um número de 1 a 2147483646.'
+        SEMENTE=$2
+        shift
+        ;;
+      --tinta) TINTA=1 so_analise=$1 ;;
+      --json) JSON=1 so_analise=$1 ;;
       --sem-cor) COR=0 ;;
       *) erro_de_uso "não conheço a opção $1." ;;
     esac
     shift
   done
 
-  if ((JSON)) && [[ $COMANDO == @(atualizar|corrigir|ajuda|versao) ]]; then
-    erro_de_uso "--json não se aplica a --$COMANDO."
+  if [[ $so_analise && $COMANDO == @(atualizar|corrigir|historico|ajuda|versao) ]]; then
+    erro_de_uso "$so_analise não se aplica a --$COMANDO."
+  fi
+  if ((SEMENTE)) && [[ $COMANDO != jogos ]]; then
+    erro_de_uso '--semente só se aplica a --jogos.'
+  fi
+  if ((TINTA)) && [[ $COMANDO == jogos ]]; then
+    erro_de_uso '--tinta não se aplica a --jogos, que sorteia as dezenas.'
   fi
   case $COMANDO in
+    historico)
+      tela_historico
+      return
+      ;;
     ajuda)
       mostrar_ajuda
       return
@@ -782,7 +884,12 @@ principal() {
   if [[ -z $COMANDO && $JSON == 0 && -t 0 && -t 1 ]]; then
     menu
   fi
-  analisar || return 1
+  if [[ $COMANDO == jogos ]] && ((SEMENTE == 0)); then
+    sortear_jogos "$quantidade" || return 1
+  else
+    QUANTOS=${quantidade:-1}
+    analisar || return 1
+  fi
   if ((PREVIO == 0)) && { ((JSON)) || [[ $COMANDO == jogo* ]]; }; then
     data_br "$DATA_PRIMEIRO"
     aviso "cobertura parcial: a base só começa em $DATA_BR."

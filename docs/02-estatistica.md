@@ -24,7 +24,18 @@ f(d) é o número de concursos da janela em que d saiu. A porcentagem é 100 × 
 
 A distribuição fica sempre 2+2+1+1. É uma escolha de desenho para espalhar as dezenas, sem efeito na chance de acerto.
 
-`--jogos N` repete os passos sem as dezenas dos jogos anteriores. O limite é sete porque cada jogo usa até duas dezenas de um quadrante, que tem 15.
+## Sorteio de jogos
+
+`--jogos N` sorteia em vez de calcular a sugestão fixa:
+
+1. Uma dezena de cada quadrante e mais duas de dois quadrantes sorteados. A distribuição 2+2+1+1 se mantém.
+2. Dentro do quadrante, o peso de cada dezena é f(d) + 1. O 1 deixa aberta a vez da dezena que nunca saiu na janela.
+3. As dezenas de um jogo saem dos seguintes do mesmo pedido. O limite é sete porque cada jogo usa até duas dezenas de um quadrante, que tem 15.
+4. Se um dos jogos já está no histórico, o pedido inteiro é sorteado de novo.
+
+A semente vem de `/dev/urandom` e alimenta um gerador MINSTD escrito no próprio cálculo, porque o `rand()` muda de um `awk` para outro. O JSON informa a semente: `--jogos N --semente S`, com a mesma base e data, repete o resultado e não mexe no histórico.
+
+O peso não aumenta a chance de ganhar; só dá ao sorteio a cara do mapa.
 
 ## Referência em 31/12/2026
 

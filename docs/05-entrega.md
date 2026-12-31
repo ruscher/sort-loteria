@@ -25,7 +25,7 @@ bash sort-loteria.sh --jogo --tinta --data 2026-12-31
 bash sort-loteria.sh --jogo --json --data 2026-12-31
 ```
 
-O campo `base.sha256` do JSON identifica os concursos usados. Se ele for igual em dois computadores, a sugestão também é.
+O campo `base.sha256` do JSON identifica os concursos usados. Se ele for igual em dois computadores, a sugestão também é, com a mesma opção `--tinta`.
 
 ## Nova versão
 
