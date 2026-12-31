@@ -26,13 +26,14 @@ Enter volta ao menu. Uma opção inválida mostra o aviso e o menu de novo. Fim 
 | `--ranking` | cabeçalho e as 60 dezenas em ordem |
 | `--jogo` | seis dezenas em ordem crescente, separadas por um espaço, e uma quebra de linha |
 | `--jogos N` | N jogos sorteados no formato de `--jogo`, um por linha, com N de 1 a 7; guarda no histórico |
+| `--jogos N --detalhes` | os jogos com símbolos de calor, média e o motivo de cada dezena |
 | `--jogos N --semente S` | repete o sorteio S, sem ler nem gravar o histórico |
 | `--historico` | data, hora e dezenas de cada jogo sorteado, do mais antigo ao mais novo |
 | `--atualizar` | uma linha com o resultado; o progresso vai para stderr |
 | `--corrigir N` | se o concurso confere ou o que mudou |
 | `--ajuda`, `--versao` | ajuda; nome e versão |
 
-`--data`, `--tinta` e `--json` só combinam com os comandos de análise; `--tinta` não vale para `--jogos`, que sorteia. `--data` aceita datas a partir de 1996. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
+`--data`, `--tinta` e `--json` só combinam com os comandos de análise; `--tinta` não vale para `--jogos`, que já considera os traços. `--data` aceita datas a partir de 1996. Avisos e erros saem em stderr. Códigos: 0 certo, 1 falha, 2 uso incorreto, 130 interrompido.
 
 O JSON traz a janela, a base com SHA-256 dos concursos analisados, a configuração, as 60 frequências e cada jogo com `dezenas` (números) e `texto` (formatado).
 
@@ -86,9 +87,30 @@ use --jogos ou a opção 5 do menu.
 
 ```text
 $ bash sort-loteria.sh --jogos 5 --semente 2026
-14 16 30 44 51 56
-08 13 25 31 35 39
-03 10 20 36 37 42
-19 22 27 40 53 60
-02 06 17 33 38 54
+14 17 30 38 45 53
+11 16 25 43 51 56
+04 06 10 33 37 60
+13 19 27 44 46 57
+09 20 23 32 39 42
+```
+
+```text
+$ bash sort-loteria.sh --jogos 1 --semente 2026 --detalhes
+JOGOS NOVOS: 1
+  1)  14▓ 17▓ 30▓ 38▓ 45▒ 53▓  média de 74,2 vezes
+  14  Q1  78 vezes  11,84%  1ª do quadrante, calor 4 de 5, 6 traços
+  17  Q2  78 vezes  11,84%  2ª do quadrante, calor 4 de 5, 5 traços
+  30  Q2  72 vezes  10,93%  4ª do quadrante, calor 4 de 5, 11 traços
+  38  Q4  79 vezes  11,99%  2ª do quadrante, calor 4 de 5, 12 traços
+  45  Q3  65 vezes   9,86%  8ª do quadrante, calor 3 de 5, 9 traços
+  53  Q3  73 vezes  11,08%  3ª do quadrante, calor 4 de 5, 10 traços
+
+Calor:  ·   ░   ▒   ▓   █
+       do mais frio (mínimo 46) ao mais quente (máximo 88), na mesma escala para
+       as 60 dezenas.
+Sorteados na hora pelo ranking: pesa mais a dezena que saiu mais vezes, com mais
+calor e em posição melhor no quadrante. Os traços desempatam a posição. O
+quadrante que mais saiu tem mais chance de entrar com duas.
+Chance de as seis saírem em um deles: 1 em 50.063.860, igual à de qualquer outra
+escolha.
 ```

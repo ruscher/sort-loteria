@@ -127,13 +127,24 @@ chmod +x "$T/bin/od"
 rodar --jogos 1 --data $REF
 rm "$T/bin/od"
 igual 'jogo que já está no histórico não se repete' "$esperado" "$SAIDA"
-# Com 150 sementes fixas, as dezenas mais frequentes vêm mais que as menos frequentes.
-igual 'as mais frequentes têm mais peso' sim "$(for ((n = 1; n <= 150; n++)); do
+# Sorteio às cegas daria média de 65,9 vezes por dezena; só pelas ocorrências, 66,8.
+igual 'o sorteio segue o ranking' sim "$(for ((n = 1; n <= 150; n++)); do
   bash "$APP" --jogos 1 --semente $((n * 9973)) --data $REF
-done | tr ' ' '\n' | awk '{ n[$1 + 0]++ } END {
-  split("10 17 14 11 32 43 38 46", a, " "); split("26 29 12 21 31 55 50 40", b, " ")
-  for (i = 1; i <= 8; i++) { x += n[a[i]]; y += n[b[i]] }
-  print (x > y ? "sim" : x " contra " y) }')"
+done | awk -F '\t' 'NR == FNR { if ($2 > "2021-12-31") for (i = 3; i <= 8; i++) f[$i]++; next }
+  { split($0, d, " "); for (i in d) s += f[d[i] + 0]; n += 6 }
+  END { print (s / n > 69.5 ? "sim" : s / n) }' <(grep -E $'^[0-9]+\t2' "$APP") -)"
+if command -v jq >/dev/null; then
+  rodar --ranking --tinta --data $REF
+  posicoes=$(tr '|' '\n' <<<"$SAIDA" | sed -nE 's/^ *([0-9]+)\. .([0-9]{2}). ?.*/\2 \1/p' | sort)
+  rodar --jogos 7 --semente 2026 --json --data $REF
+  sorteadas=$(jq -r '.jogos[].escolhas[] | "\(.dezena + 100 | tostring | .[1:]) \(.posicao)"' <<<"$SAIDA" | sort)
+  igual 'a posição usada no sorteio é a do ranking com traços' '42|' \
+    "$(wc -l <<<"$sorteadas" | tr -d ' ')|$(comm -13 <(printf '%s\n' "$posicoes") <(printf '%s\n' "$sorteadas"))"
+fi
+rodar --jogos 2 --semente 2026 --detalhes --data $REF
+igual 'os detalhes explicam as doze dezenas' 12 "$(grep -cE '^  [0-9]{2}  Q[1-4] .*ª do quadrante' <<<"$SAIDA")"
+igual 'os detalhes trazem os mesmos jogos' "$(head -2 <<<"$semeados")" \
+  "$(sed -n 's/  média.*//; s/^  [1-7])  //p' <<<"$SAIDA" | sed 's/[·░▒▓█]//g')"
 limpar
 rodar --historico
 igual 'histórico vazio' '0|Nenhum jogo sorteado ainda.' "$CODIGO|$SAIDA"
@@ -320,8 +331,9 @@ igual 'sem terminal mostra o mapa e não espera' '0|' "$CODIGO|$ERROS"
 igual 'saída redirecionada sem ANSI' 0 "$(grep -c $'\e' <<<"$SAIDA")"
 for largura in 40 60 80 120; do
   export COLUMNS=$largura
-  for tela in --mapa --ranking; do
-    rodar $tela --tinta --data $REF
+  for tela in '--mapa --tinta' '--ranking --tinta' '--jogos 7 --semente 9 --detalhes'; do
+    # shellcheck disable=SC2086
+    rodar $tela --data $REF
     maior=$(while IFS= read -r linha; do
       linha=${linha%%+( )}
       echo "${#linha}"
@@ -341,6 +353,9 @@ done
 linhas=$'8000\t2020-01-01\t1\t2\t3\t4\t5\t6'
 for ((n = 1; n <= 170; n++)); do linhas+=$'\n'$((8000 + n))$'\t2026-01-01\t31\t32\t33\t34\t35\t41'; done
 guardar "$linhas"
+igual 'o quadrante que mais saiu leva duas dezenas' 20 "$(for ((n = 1; n <= 20; n++)); do
+  bash "$APP" --jogos 1 --semente $((n * 9973)) --data $REF
+done | awk '{ c = 0; for (i = 1; i <= 6; i++) c += $i > 30 && ($i - 1) % 10 < 5; n += c == 2 } END { print n }')"
 COLUMNS=80 rodar --ranking --data $REF
 colunas=$(while IFS= read -r linha; do
   [[ $linha != @(Q|[\ 0-9])*' | '* ]] || {
@@ -350,7 +365,7 @@ colunas=$(while IFS= read -r linha; do
 done <<<"$SAIDA" | sort -u | wc -l | tr -d ' ')
 igual 'soma de quatro dígitos não desalinha o ranking' 1 "$colunas"
 limpar
-for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0'; do
+for opcoes in '--nada' '--mapa --ranking' '--jogos 8' '--jogos' '--corrigir abc' '--json --atualizar' '--atualizar --data 2025-01-01' '--corrigir 3000 --tinta' '--jogos 2 --tinta' '--jogo --semente 3' '--jogos 2 --semente 0' '--jogo --detalhes' '--jogos 2 --detalhes --json'; do
   # shellcheck disable=SC2086
   rodar $opcoes
   igual "uso recusado: $opcoes" '2|' "$CODIGO|$SAIDA"
@@ -369,7 +384,7 @@ if command -v script >/dev/null; then
   contem 'menu recusa opção inválida' 'Opção inválida' "$SAIDA"
   contem 'menu mostra a sugestão' 'SUGESTÃO: 10 14 17 32 38 46' "$SAIDA"
   contem 'menu liga os traços' 'traços (ligado)' "$SAIDA"
-  igual 'menu sorteia cinco jogos' 5 "$(grep -cE '^  [1-5]\)  ([0-9]{2} ?){6}$' <<<"$SAIDA")"
+  igual 'menu sorteia cinco jogos' 5 "$(grep -cE '^  [1-5]\) .*média de' <<<"$SAIDA")"
   contem 'menu sai com 0' 'codigo=0' "$SAIDA"
   contem 'terminal recebe cores' $'\e[' "$SAIDA"
   igual 'não apaga o histórico do terminal' 0 "$(grep -cE $'\e\\[[0-9]*J|\ec' <<<"$SAIDA")"

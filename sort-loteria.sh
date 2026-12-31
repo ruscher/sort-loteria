@@ -4,7 +4,7 @@
 # Requer Bash 4.4, awk e coreutils; curl, jq e flock só para atualizar a base.
 set -uo pipefail
 
-VERSAO=1.0.0
+VERSAO=1.1.0
 API=https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena
 PASTA=${XDG_DATA_HOME:-${HOME:-}/.local/share}/sort-loteria
 ARQUIVO=$PASTA/historico.tsv
@@ -42,6 +42,7 @@ Comandos (sem comando, abre o menu; fora de um terminal, mostra o mapa):
 Opções:
   --data AAAA-MM-DD  analisa os cinco anos até essa data (padrão: hoje)
   --tinta            desempata pela menor quantidade de traços
+  --detalhes         com --jogos, mostra o motivo de cada dezena
   --semente N        com --jogos, repete o sorteio de número N, sem histórico
   --json             resultado em JSON, com os dados para refazer o cálculo
   --sem-cor          não usa cores (NO_COLOR também funciona)
@@ -314,20 +315,31 @@ calcular() {
       semente = (semente * 16807) % 2147483647
       return semente / 2147483647
     }
-    # Sorteia uma dezena livre do quadrante, com peso igual às ocorrências mais
-    # uma, para que a dezena que nunca saiu também possa vir.
+    # Vezes que saiu, nível de calor e posição no quadrante. O mais um deixa a
+    # dezena que nunca saiu também ser sorteada.
+    function peso(d) { return (f[d] + 1) * (nivel[d] + 1) * (16 - posicao[d]) }
+    function sortear_quadrante(fora,    q, total, alvo) {
+      for (q = 1; q <= 4; q++) if (q != fora) total += soma[q] + 1
+      alvo = aleatorio() * total
+      for (q = 1; q <= 4; q++) {
+        if (q == fora) continue
+        alvo -= soma[q] + 1
+        if (alvo < 0) break
+      }
+      return q
+    }
     function sortear(g, q,    i, d, total, alvo) {
-      for (i = 1; i <= 15; i++) if (!(ordem[q, i] in jogo)) total += f[ordem[q, i]] + 1
+      for (i = 1; i <= 15; i++) if (!(ordem[q, i] in jogo)) total += peso(ordem[q, i])
       alvo = aleatorio() * total
       for (i = 1; i <= 15; i++) {
         d = ordem[q, i]
         if (d in jogo) continue
-        alvo -= f[d] + 1
+        alvo -= peso(d)
         if (alvo < 0) break
       }
       jogo[d] = g
       papel[d] = "sorteada"
-      motivo[d] = "sorteada no Q" q
+      motivo[d] = sprintf("%dª do quadrante, calor %d de 5, %d traços", posicao[d], nivel[d] + 1, tracos(d))
     }
     function escolher(d, tipo, texto) {
       jogo[d] = 1
@@ -337,6 +349,8 @@ calcular() {
     BEGIN {
       split("6 2 5 5 4 5 6 3 7 6", lista, " ")
       for (i = 1; i <= 10; i++) segmentos[i - 1] = lista[i]
+      # O sorteio usa o ranking completo, com o desempate por traços.
+      if (semente) tinta = 1
     }
     /^#/ { next }
     $2 <= limite { previo = $1; next }
@@ -365,17 +379,17 @@ calcular() {
         print "S", q, soma[q]
         for (i = 1; i <= 15; i++) {
           d = ordem[q, i]
-          nivel = max == min ? 2 : int(5 * (f[d] - min) / (max - min))
-          if (nivel > 4) nivel = 4
-          print "D", d, q, i, f[d], sprintf("%.2f", 100 * f[d] / n), nivel, tracos(d)
+          posicao[d] = i
+          nivel[d] = max == min ? 2 : int(5 * (f[d] - min) / (max - min))
+          if (nivel[d] > 4) nivel[d] = 4
+          print "D", d, q, i, f[d], sprintf("%.2f", 100 * f[d] / n), nivel[d], tracos(d)
         }
       }
       if (semente) {
         for (g = 1; g <= jogos; g++) {
           for (q = 1; q <= 4; q++) sortear(g, q)
-          a = 1 + int(4 * aleatorio())
-          b = 1 + int(3 * aleatorio())
-          if (b >= a) b++
+          a = sortear_quadrante(0)
+          b = sortear_quadrante(a)
           sortear(g, a)
           sortear(g, b)
         }
@@ -401,7 +415,7 @@ calcular() {
 # Preenche as variáveis globais usadas pelas telas.
 analisar() {
   local tipo a b c d e f g h
-  FREQ=() PCT=() NIVEL=() TRACOS=() QUAD=() ORDEM=() SOMA=() JOGOS=()
+  FREQ=() PCT=() NIVEL=() TRACOS=() POSICAO=() QUAD=() ORDEM=() SOMA=() JOGOS=()
   declare -gA PAPEL=() MOTIVO=()
   TOTAL=0
   while IFS=$'\t' read -r tipo a b c d e f g h; do
@@ -409,7 +423,7 @@ analisar() {
       R) TOTAL=$a PRIMEIRO=$b DATA_PRIMEIRO=$c FINAL=$d DATA_FINAL=$e MIN=$f MAX=$g PREVIO=$h ;;
       S) SOMA[a]=$b ;;
       D)
-        QUAD[a]=$b ORDEM[(b - 1) * 15 + c]=$a FREQ[a]=$d
+        QUAD[a]=$b POSICAO[a]=$c ORDEM[(b - 1) * 15 + c]=$a FREQ[a]=$d
         PCT[a]=$e NIVEL[a]=$f TRACOS[a]=$g
         ;;
       J)
@@ -525,13 +539,16 @@ cabecalho() {
   fi
 }
 
-legenda() {
-  local n texto
+legenda_calor() {
+  local n
   printf 'Calor: '
   for n in 0 1 2 3 4; do printf '%s %s %s ' "${CORES[n]}" "${SIMBOLOS[n]}" "$NORMAL"; done
   printf '\n'
-  texto="do mais frio (mínimo $MIN) ao mais quente (máximo $MAX), na mesma escala para as 60 dezenas."
-  paragrafo '       ' '       ' "$texto"
+  paragrafo '       ' '       ' "do mais frio (mínimo $MIN) ao mais quente (máximo $MAX), na mesma escala para as 60 dezenas."
+}
+
+legenda() {
+  legenda_calor
   paragrafo '       ' '       ' '[10] = dezena sugerida; o número ao lado do símbolo é quantas vezes saiu.'
 }
 
@@ -576,12 +593,12 @@ mapa() {
 }
 
 justificativas() {
-  local d numero abertura
-  for d in ${JOGOS[1]}; do
+  local g=$1 d numero abertura
+  for d in ${JOGOS[g]}; do
     numero=$((10#$d))
     printf -v abertura '  %s  Q%d  %*d vezes  %5s%%  ' \
       "$d" "${QUAD[numero]}" "$DIGITOS" "${FREQ[numero]}" "${PCT[numero]/./,}"
-    paragrafo "$abertura" '      ' "${MOTIVO[1,$numero]}"
+    paragrafo "$abertura" '      ' "${MOTIVO[$g,$numero]}"
   done
 }
 
@@ -589,7 +606,7 @@ tela_mapa() {
   cabecalho
   mapa
   titulo "SUGESTÃO: ${JOGOS[1]}"
-  justificativas
+  justificativas 1
   if ((TINTA)); then tela_comparacao; fi
   printf '\n'
   paragrafo '' '' 'Regra: a mais frequente de cada quadrante, mais as duas melhores vice-líderes. Frequência passada não muda a chance de nenhuma dezena.'
@@ -681,12 +698,29 @@ tela_probabilidade() {
 }
 
 tela_jogos() {
-  local g
-  titulo "$QUANTOS JOGOS NOVOS"
-  for ((g = 1; g <= QUANTOS; g++)); do printf '  %d)  %s\n' "$g" "${JOGOS[g]}"; done
+  local g d jogo soma media
+  DIGITOS=$((${#MAX} > 2 ? ${#MAX} : 2))
+  titulo "JOGOS NOVOS: $QUANTOS"
+  for ((g = 1; g <= QUANTOS; g++)); do
+    jogo='' soma=0 media=''
+    for d in ${JOGOS[g]}; do
+      jogo+="${CORES[NIVEL[10#$d]]} $d${SIMBOLOS[NIVEL[10#$d]]}$NORMAL"
+      soma=$((soma + FREQ[10#$d]))
+    done
+    # Média com uma casa, arredondada: soma / 6.
+    soma=$(((soma * 10 + 3) / 6))
+    ((LARGURA < 60)) || printf -v media '  média de %d,%d vezes' $((soma / 10)) $((soma % 10))
+    printf '  %d) %s%s\n' "$g" "$jogo" "$media"
+    if ((DETALHES)); then
+      justificativas "$g"
+      ((g == QUANTOS)) || printf '\n'
+    fi
+  done
   printf '\n'
-  paragrafo '' '' 'Sorteados na hora: as dezenas que mais saíram têm um pouco mais de peso, e todo jogo usa os quatro quadrantes. Ficam guardados para não se repetirem.'
-  paragrafo '' '' "Chance de as seis saírem em um deles: $QUANTOS em 50.063.860."
+  legenda_calor
+  paragrafo '' '' 'Sorteados na hora pelo ranking: pesa mais a dezena que saiu mais vezes, com mais calor e em posição melhor no quadrante. Os traços desempatam a posição. O quadrante que mais saiu tem mais chance de entrar com duas.'
+  ((SEMENTE_PEDIDA)) || paragrafo '' '' 'Ficam no histórico para não se repetirem.'
+  paragrafo '' '' "Chance de as seis saírem em um deles: $QUANTOS em 50.063.860, igual à de qualquer outra escolha."
 }
 
 tela_historico() {
@@ -708,7 +742,7 @@ imprimir_json() {
   ((SEMENTE == 0)) || semente=$SEMENTE
   [[ -z $CONFERIDA ]] || conferida="\"$CONFERIDA\""
   ((PREVIO == 0)) || completa=true
-  ((TINTA == 0)) || tinta=true
+  ((TINTA == 0 && SEMENTE == 0)) || tinta=true
   soma=$(grep -v '^#' <<<"$BASE" | awk -F '\t' -v a="$PRIMEIRO" -v b="$FINAL" '$1 + 0 >= a && $1 + 0 <= b' | sha256sum)
   for ((d = 1; d <= 60; d++)); do lista+="${lista:+,}${FREQ[d]}"; done
   printf '{"programa":"sort-loteria","versao":"%s","data_referencia":"%s",' "$VERSAO" "$DATA"
@@ -724,8 +758,8 @@ imprimir_json() {
     printf '{"dezenas":[%s],"texto":"%s","escolhas":[' "$lista" "${JOGOS[g]}"
     for d in ${JOGOS[g]}; do
       numero=$((10#$d))
-      printf '%s{"dezena":%d,"quadrante":%d,"ocorrencias":%d,"percentual":%s,"tracos":%d,"papel":"%s","motivo":"%s"}' \
-        "$virgula" "$numero" "${QUAD[numero]}" "${FREQ[numero]}" "${PCT[numero]}" "${TRACOS[numero]}" \
+      printf '%s{"dezena":%d,"quadrante":%d,"ocorrencias":%d,"percentual":%s,"calor":%d,"posicao":%d,"tracos":%d,"papel":"%s","motivo":"%s"}' \
+        "$virgula" "$numero" "${QUAD[numero]}" "${FREQ[numero]}" "${PCT[numero]}" "$((NIVEL[numero] + 1))" "${POSICAO[numero]}" "${TRACOS[numero]}" \
         "${PAPEL[$g,$numero]}" "${MOTIVO[$g,$numero]}"
       virgula=,
     done
@@ -813,7 +847,7 @@ principal() {
   # Sem o banco de fusos, o Bash usaria UTC em silêncio.
   [[ -e /usr/share/zoneinfo/$FUSO ]] || FUSO='<-03>3'
   TZ=$FUSO printf -v HOJE '%(%Y-%m-%d)T' -1
-  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1 SEMENTE=0
+  COMANDO='' DATA=$HOJE TINTA=0 COR=1 JSON=0 QUANTOS=1 SEMENTE=0 SEMENTE_PEDIDA=0 DETALHES=0
   while (($#)); do
     case $1 in
       --mapa | --ranking | --jogo | --historico | --atualizar | --ajuda | --versao) escolher_comando "${1#--}" ;;
@@ -837,9 +871,10 @@ principal() {
         ;;
       --semente)
         [[ ${2-} == [1-9]*([0-9]) && ${#2} -le 10 && $2 -lt 2147483647 ]] || erro_de_uso '--semente pede um número de 1 a 2147483646.'
-        SEMENTE=$2
+        SEMENTE=$2 SEMENTE_PEDIDA=1
         shift
         ;;
+      --detalhes) DETALHES=1 ;;
       --tinta) TINTA=1 so_analise=$1 ;;
       --json) JSON=1 so_analise=$1 ;;
       --sem-cor) COR=0 ;;
@@ -854,8 +889,11 @@ principal() {
   if ((SEMENTE)) && [[ $COMANDO != jogos ]]; then
     erro_de_uso '--semente só se aplica a --jogos.'
   fi
+  if ((DETALHES)) && [[ $COMANDO != jogos || $JSON == 1 ]]; then
+    erro_de_uso '--detalhes só se aplica a --jogos, sem --json.'
+  fi
   if ((TINTA)) && [[ $COMANDO == jogos ]]; then
-    erro_de_uso '--tinta não se aplica a --jogos, que sorteia as dezenas.'
+    erro_de_uso '--jogos já considera os traços; tire --tinta.'
   fi
   case $COMANDO in
     historico)
@@ -902,7 +940,14 @@ principal() {
   case $COMANDO in
     '' | mapa) tela_mapa ;;
     ranking) tela_ranking ;;
-    jogo | jogos) printf '%s\n' "${JOGOS[@]}" ;;
+    jogo) printf '%s\n' "${JOGOS[1]}" ;;
+    jogos)
+      if ((DETALHES)); then
+        tela_jogos
+      else
+        printf '%s\n' "${JOGOS[@]}"
+      fi
+      ;;
   esac
 }
 

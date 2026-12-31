@@ -6,7 +6,7 @@ Sugere seis dezenas da Mega-Sena no terminal e mostra por que cada uma foi escol
 
 - 🔥 **Mapa de calor** das 60 dezenas nos quatro quadrantes do volante, com os concursos dos últimos cinco anos.
 - 🎯 **Sugestão explicada**: quantas vezes cada dezena saiu e por que ela entrou no jogo.
-- 🎟️ **Jogos novos a cada sorteio**, até sete de uma vez, com histórico para nunca repetir um jogo.
+- 🎟️ **Jogos novos a cada sorteio**, baseados no ranking completo e guardados em um histórico para nunca repetir.
 - 📴 **Funciona sem internet**: o histórico conferido na CAIXA vem dentro do programa.
 - ♿ **Legível sem cores**: cada nível de calor também tem um símbolo.
 
@@ -60,6 +60,7 @@ Para usar direto ou em scripts:
 | `bash sort-loteria.sh --ranking` | 🏆 as 60 dezenas em ordem, por quadrante |
 | `bash sort-loteria.sh --jogo --data 2026-12-31` | 🎯 só as seis dezenas, para a data pedida |
 | `bash sort-loteria.sh --jogos 5` | 🎟️ sorteia cinco jogos novos, um por linha |
+| `bash sort-loteria.sh --jogos 5 --detalhes` | 🔎 cinco jogos novos, com o motivo de cada dezena |
 | `bash sort-loteria.sh --historico` | 🗂️ os jogos já sorteados, com data e hora |
 | `bash sort-loteria.sh --jogo --json` | 🧩 resultado e dados do cálculo em JSON |
 | `bash sort-loteria.sh --atualizar` | 🔄 busca na CAIXA só os concursos que faltam |
@@ -79,7 +80,17 @@ Ela só muda quando há concurso novo na base.
 
 ### Sorteio, em `--jogos` e na opção 5 do menu
 
-Cada jogo sai na hora: uma dezena de cada quadrante e mais duas de quadrantes diferentes. As que mais saíram têm um pouco mais de peso. Os jogos de um mesmo sorteio não repetem dezenas, e um jogo do histórico não volta a sair.
+Cada jogo sai na hora: uma dezena de cada quadrante e mais duas de quadrantes diferentes. Tudo o que o ranking mostra entra na conta:
+
+| Dado do ranking | Efeito no sorteio |
+| --- | --- |
+| 🔢 Vezes que saiu (e a porcentagem) | quanto mais saiu, mais peso |
+| 🔥 Nível de calor, de 1 a 5 | multiplica o peso |
+| 🏅 Posição no quadrante, de 1ª a 15ª | multiplica o peso |
+| ✏️ Traços | decidem a posição quando há empate |
+| 🧭 Soma do quadrante | o que mais saiu tem mais chance de entrar com duas |
+
+Os jogos de um mesmo sorteio não repetem dezenas, e um jogo do histórico não volta a sair.
 
 O histórico fica em `~/.local/share/sort-loteria/jogos.tsv`. Para recomeçar, apague esse arquivo.
 
